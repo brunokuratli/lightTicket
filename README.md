@@ -23,6 +23,7 @@ Tickets bleiben ausschliesslich auf dem Gerät (IndexedDB) – es gibt keinen Se
 |--------|-----|-------|
 | Wurzel (`index.html` …) | **PWA** (HTML/CSS/JS) | Sofort lauffähiger Prototyp, läuft in jedem Browser |
 | [`light-tool/`](light-tool/) | **Natives Light-Phone-III-Tool** (Kotlin/Compose, [light-sdk](https://github.com/lightphone/light-sdk)) | Die eigentliche App fürs Light Phone III |
+| [`portal/`](portal/) | **Billett-Portal** (Cloudflare Worker, Prototyp, nicht deployt) | Konto, persönliche Weiterleitungsadresse für Kaufbestätigungen, Abholung durch das Tool, Mini-Abo als Platzhalter |
 
 Seit Juli 2026 gibt es das offizielle **light-sdk** (Kotlin + Jetpack Compose).
 Damit ist die native Umsetzung fürs Light Phone III der richtige Weg; die PWA

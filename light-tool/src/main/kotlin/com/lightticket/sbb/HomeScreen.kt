@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,6 +33,7 @@ import com.lightticket.sbb.data.Departure
 import com.lightticket.sbb.data.Ticket
 import com.lightticket.sbb.ticket.FileKind
 import com.lightticket.sbb.ticket.SharedTicket
+import com.lightticket.sbb.ticket.Source
 import com.lightticket.sbb.ui.SbbLightTheme
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightMedia
@@ -240,6 +242,7 @@ private fun TicketsScreen(vm: HomeScreenViewModel, onShow: (Ticket) -> Unit) {
                 OutlinedButton(onClick = vm::clearTicketError) { Text("OK") }
             }
         }
+        PortalSection(vm)
         SharedTicketsSection(vm)
         Text("Barcode-Bilder aus dem Album", fontWeight = FontWeight.Bold)
         PrimaryButton("Ticket hinzufügen") { showAdd = true }
@@ -264,6 +267,49 @@ private fun TicketsScreen(vm: HomeScreenViewModel, onShow: (Ticket) -> Unit) {
     }
 }
 
+/**
+ * Pickup from the portal: the user forwards the purchase confirmation to their
+ * personal portal address; here they sign in once with the portal login and
+ * fetch the ticket PDFs. Fetches automatically when the tab opens.
+ */
+@Composable
+private fun PortalSection(vm: HomeScreenViewModel) {
+    val state by vm.portal.collectAsState()
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    LaunchedEffect(state.signedIn) { if (state.signedIn) vm.fetchFromPortal() }
+
+    Text("Billette aus dem Portal", fontWeight = FontWeight.Bold)
+    if (state.signedIn) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton(if (state.busy) "Bitte warten …" else "Billette abholen", small = true) {
+                if (!state.busy) vm.fetchFromPortal()
+            }
+            OutlinedButton(onClick = vm::portalLogout, enabled = !state.busy) { Text("Abmelden") }
+        }
+    } else {
+        Text(
+            "Kaufbestätigung an deine Portal-Adresse weiterleiten, hier einmal mit dem Portal-Login anmelden.",
+            style = muted(),
+        )
+        Field("Mailadresse (Portal)", email) { email = it }
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Passwort") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PrimaryButton(if (state.busy) "Bitte warten …" else "Anmelden") {
+            vm.portalLogin(email, password)
+            password = ""
+        }
+    }
+    state.message?.let { Text(it, style = muted()) }
+}
+
 /** Original ticket files uploaded from a computer with the Tool Manager. */
 @Composable
 private fun SharedTicketsSection(vm: HomeScreenViewModel) {
@@ -271,11 +317,11 @@ private fun SharedTicketsSection(vm: HomeScreenViewModel) {
     var confirmDelete by remember { mutableStateOf<SharedTicket?>(null) }
     LaunchedEffect(Unit) { vm.refreshShared() }
 
-    Text("Billett-PDF vom Computer", fontWeight = FontWeight.Bold)
+    Text("Billett-PDFs auf dem Telefon", fontWeight = FontWeight.Bold)
     if (shared.isEmpty()) {
         Text(
-            "Am Computer im selben WLAN den Tool Manager öffnen, «SBB Light» → «Billette» wählen " +
-                "und das Billett-PDF hochladen. Es erscheint dann hier.",
+            "Aus dem Portal abholen oder am Computer im selben WLAN den Tool Manager öffnen, " +
+                "«SBB Light» → «Billette» wählen und das Billett-PDF hochladen. Es erscheint dann hier.",
             style = muted(),
         )
     }
@@ -284,7 +330,10 @@ private fun SharedTicketsSection(vm: HomeScreenViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(s.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(if (s.kind == FileKind.PDF) "PDF" else "Bild", style = muted())
+                    Text(
+                        (if (s.kind == FileKind.PDF) "PDF" else "Bild") + if (s.source == Source.PORTAL) " · Portal" else "",
+                        style = muted(),
+                    )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     PrimaryButton("Zeigen", small = true) { vm.openShared(s) }

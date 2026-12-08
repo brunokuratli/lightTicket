@@ -1,0 +1,24 @@
+# Vorlage für Cloudflare. NICHT deployt; IDs, Domain und Secret setzt der Inhaber.
+# Kopieren nach wrangler.toml, Platzhalter ersetzen, dann `npx wrangler deploy`.
+name = "billett-portal"            # Arbeitsname, Name ohne «SBB» noch offen
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+MAIL_DOMAIN = "in.example.ch"      # Platzhalter: Unterdomain für die Weiterleitungsadressen
+ABO_REQUIRED = "false"             # "true" erst, wenn die Bezahlung angeschlossen ist
+
+[[kv_namespaces]]
+binding = "PORTAL_KV"
+id = "<KV-ID>"
+
+[[r2_buckets]]
+binding = "PORTAL_BLOBS"
+bucket_name = "billett-portal"     # Lifecycle-Regel: Objekte nach 3 Tagen löschen (Rückfall)
+
+[triggers]
+crons = ["17 * * * *"]             # stündlich abgelaufene Billette löschen
+
+# Secret, nie in diese Datei:
+#   openssl rand -base64 32 | npx wrangler secret put DATA_KEY
+# Email Routing: Catch-all der MAIL_DOMAIN → «Send to a Worker» → billett-portal.

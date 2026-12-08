@@ -12,7 +12,8 @@ id = "com.lightticket.sbb"
 label = "SBB Light"
 versionCode = 1
 versionName = "0.1.0"
-# INTERNET: Fahrplandaten von transport.opendata.ch.
+# INTERNET: Fahrplandaten von transport.opendata.ch und Billett-Abholung
+# aus dem Portal (portal/ in diesem Repo, nur mit Portal-Login).
 # READ_MEDIA_IMAGES: Barcode-Bild eines Tickets aus dem Album übernehmen
 # (über lightContext.media; Tickets bleiben auf dem Gerät).
 permissions = ["android.permission.INTERNET", "android.permission.READ_MEDIA_IMAGES"]
