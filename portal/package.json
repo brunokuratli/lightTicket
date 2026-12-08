@@ -1,0 +1,10 @@
+{
+  "name": "billett-portal",
+  "private": true,
+  "type": "module",
+  "description": "Portal mit Konto und Weiterleitungsadresse für Billett-PDFs (Cloudflare Worker). Keine Laufzeit-Abhängigkeiten.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "node dev.js"
+  }
+}

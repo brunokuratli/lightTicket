@@ -8,7 +8,11 @@ import com.lightticket.sbb.data.TicketStore
 import com.lightticket.sbb.data.TransportApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.lightticket.sbb.data.PortalApi
+import com.lightticket.sbb.data.PortalException
 import com.lightticket.sbb.ticket.FileKind
+import com.lightticket.sbb.ticket.PortalInbox
+import com.lightticket.sbb.ticket.Source
 import com.lightticket.sbb.ticket.PdfPages
 import com.lightticket.sbb.ticket.SharedTicket
 import com.lightticket.sbb.ticket.SharedTickets
@@ -45,6 +49,14 @@ sealed interface Shown {
     ) : Shown
 }
 
+/** Portal pickup state for the Tickets tab. */
+data class PortalState(
+    val signedIn: Boolean = false,
+    val busy: Boolean = false,
+    /** Last result or error, shown under the portal buttons. */
+    val message: String? = null,
+)
+
 /** Async result wrapper for the two timetable screens. */
 sealed interface Load<out T> {
     data object Idle : Load<Nothing>
@@ -65,6 +77,10 @@ class HomeScreenViewModel(
 ) : LightViewModel<Unit>() {
 
     private val store = TicketStore(filesDir)
+    private val inbox = PortalInbox(filesDir)
+
+    private val _portal = MutableStateFlow(PortalState(signedIn = inbox.token != null))
+    val portal: StateFlow<PortalState> = _portal.asStateFlow()
 
     private val _tab = MutableStateFlow(Tab.FAHRPLAN)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
@@ -96,6 +112,7 @@ class HomeScreenViewModel(
 
     init {
         refreshTickets()
+        inbox.cleanParts()
         // first value at once, then again after every Tool Manager upload/delete
         viewModelScope.launch { ToolEntryPoint.updates.collect { refreshShared() } }
     }
@@ -103,7 +120,7 @@ class HomeScreenViewModel(
     fun refreshShared() {
         viewModelScope.launch {
             _shared.value = withContext(Dispatchers.IO) {
-                try {
+                val fromToolManager = try {
                     SharedTickets.from(
                         fileShare.list(ToolEntryPoint.TICKET_DIR)
                             .map { Triple(it.name, it.isFile, it.lastModified.toEpochMilliseconds()) },
@@ -111,6 +128,7 @@ class HomeScreenViewModel(
                 } catch (_: Exception) {
                     emptyList() // folder not created yet
                 }
+                (fromToolManager + inbox.list()).sortedByDescending { it.lastModifiedMillis }
             }
         }
     }
@@ -145,8 +163,13 @@ class HomeScreenViewModel(
                 // (own file per load, so two loads never share one)
                 val tmp = File.createTempFile("show", ".pdf", File(filesDir, "render").apply { mkdirs() })
                 try {
-                    fileShare.readStream(path) { input -> tmp.outputStream().use { input.copyTo(it) } }
-                        ?: return Shown.Failed(t.title, "Datei nicht mehr vorhanden.")
+                    if (t.source == Source.PORTAL) {
+                        val f = inbox.file(t.name) ?: return Shown.Failed(t.title, "Datei nicht mehr vorhanden.")
+                        f.copyTo(tmp, overwrite = true)
+                    } else {
+                        fileShare.readStream(path) { input -> tmp.outputStream().use { input.copyTo(it) } }
+                            ?: return Shown.Failed(t.title, "Datei nicht mehr vorhanden.")
+                    }
                     val r = PdfPages.render(tmp)
                     if (r.pages.isEmpty()) return Shown.Failed(t.title, "PDF ohne Seiten.")
                     Shown.Ready(t.title, r.pages.map { it.asImageBitmap() }, r.qr?.asImageBitmap(), r.pageCount, qrIsCutOut = false)
@@ -171,8 +194,81 @@ class HomeScreenViewModel(
     fun deleteShared(t: SharedTicket) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                try { fileShare.delete("${ToolEntryPoint.TICKET_DIR}/${t.name}") } catch (_: Exception) { false }
+                try {
+                    if (t.source == Source.PORTAL) inbox.delete(t.name)
+                    else fileShare.delete("${ToolEntryPoint.TICKET_DIR}/${t.name}")
+                } catch (_: Exception) { false }
             }
+            refreshShared()
+        }
+    }
+
+    /* ---------------- Portal ---------------- */
+
+    /** Portal login; only the device token is kept, never the password. */
+    fun portalLogin(email: String, password: String) {
+        if (email.isBlank() || password.isBlank() || _portal.value.busy) return
+        _portal.value = _portal.value.copy(busy = true, message = null)
+        viewModelScope.launch {
+            _portal.value = try {
+                val token = PortalApi.login(email, password, "Light Phone")
+                withContext(Dispatchers.IO) { inbox.token = token }
+                PortalState(signedIn = true, message = "Angemeldet.")
+            } catch (e: Exception) {
+                PortalState(signedIn = false, message = e.message ?: "Anmeldung fehlgeschlagen.")
+            }
+            if (_portal.value.signedIn) fetchFromPortal()
+        }
+    }
+
+    fun portalLogout() {
+        val token = inbox.token
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { inbox.token = null }
+            _portal.value = PortalState(signedIn = false, message = "Abgemeldet. Abgeholte Billette bleiben auf dem Telefon.")
+            if (token != null) try { PortalApi.logout(token) } catch (_: Exception) { /* offline: egal */ }
+        }
+    }
+
+    /** Fetches all waiting tickets: download → check → store → delete in the portal. */
+    fun fetchFromPortal() {
+        val token = inbox.token ?: return
+        if (_portal.value.busy) return
+        _portal.value = _portal.value.copy(busy = true, message = "Billette werden abgeholt …")
+        viewModelScope.launch {
+            val message = try {
+                var n = 0
+                for (t in PortalApi.list(token)) {
+                    val part = withContext(Dispatchers.IO) { inbox.partFile() }
+                    try {
+                        PortalApi.download(token, t.id, part)
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.IO) { part.delete() }
+                        throw e
+                    }
+                    val saved = withContext(Dispatchers.IO) { inbox.accept(part, t.name) }
+                    if (saved != null) {
+                        PortalApi.delete(token, t.id)
+                        n++
+                    }
+                }
+                when (n) {
+                    0 -> "Keine neuen Billette."
+                    1 -> "1 Billett abgeholt."
+                    else -> "$n Billette abgeholt."
+                }
+            } catch (e: PortalException) {
+                if (e.status == 401) {
+                    withContext(Dispatchers.IO) { inbox.token = null }
+                    _portal.value = PortalState(signedIn = false, message = "Bitte neu anmelden.")
+                    refreshShared()
+                    return@launch
+                }
+                e.message ?: "Abholen fehlgeschlagen."
+            } catch (e: Exception) {
+                "Kein Netz oder Portal nicht erreichbar (${e.message ?: "Fehler"})."
+            }
+            _portal.value = PortalState(signedIn = true, message = message)
             refreshShared()
         }
     }
