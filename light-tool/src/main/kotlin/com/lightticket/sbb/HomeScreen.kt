@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lightticket.sbb.data.Connection
 import com.lightticket.sbb.data.Departure
+import com.lightticket.sbb.data.Section
+import com.lightticket.sbb.data.Station
+import com.lightticket.sbb.data.Stop
 import com.lightticket.sbb.data.Ticket
 import com.lightticket.sbb.ticket.FileKind
 import com.lightticket.sbb.ticket.SharedTicket
@@ -41,7 +44,9 @@ import com.thelightphone.sdk.checkPermission
 import com.thelightphone.sdk.rememberPermissionRequestLauncher
 import com.thelightphone.sdk.shared.LightServiceMethod
 import com.thelightphone.sdk.shared.asKotlinResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalFocusManager
 
 /**
  * Boot screen of the tool. The light-sdk finds it via @InitialScreen (KSP) and
@@ -131,16 +136,20 @@ private fun TabRow(selected: Tab, onSelect: (Tab) -> Unit) {
 /* ------------------------- Fahrplan ------------------------- */
 @Composable
 private fun FahrplanScreen(vm: HomeScreenViewModel) {
-    var from by remember { mutableStateOf("") }
-    var to by remember { mutableStateOf("") }
+    var fromText by remember { mutableStateOf("") }
+    var toText by remember { mutableStateOf("") }
+    var from by remember { mutableStateOf<Station?>(null) }
+    var to by remember { mutableStateOf<Station?>(null) }
     var date by remember { mutableStateOf(vm.today()) }
     var time by remember { mutableStateOf(vm.now()) }
     var isArrival by remember { mutableStateOf(false) }
     val result by vm.connections.collectAsState()
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field("Von", from) { from = it }
-        Field("Nach", to) { to = it }
+        StationField("Von", vm, fromText, { fromText = it }, from) { from = it }
+        StationField("Nach", vm, toText, { toText = it }, to) { to = it }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f)) { Field("Datum", date) { date = it } }
             Box(Modifier.weight(1f)) { Field("Zeit", time) { time = it } }
@@ -150,52 +159,243 @@ private fun FahrplanScreen(vm: HomeScreenViewModel) {
             Switch(checked = isArrival, onCheckedChange = { isArrival = it })
         }
         PrimaryButton("Verbindungen suchen") {
-            vm.searchConnections(from.trim(), to.trim(), date.trim(), time.trim(), isArrival)
+            focus.clearFocus()
+            scope.launch {
+                val f = from?.let { Result.success(it) } ?: vm.resolveStation("Von", fromText)
+                val t = to?.let { Result.success(it) } ?: vm.resolveStation("Nach", toText)
+                val fs = f.getOrNull()
+                val ts = t.getOrNull()
+                if (fs == null || ts == null) {
+                    vm.showConnectionError((f.exceptionOrNull() ?: t.exceptionOrNull())?.message ?: "Ort fehlt.")
+                    return@launch
+                }
+                from = fs; fromText = fs.name
+                to = ts; toText = ts.name
+                vm.searchConnections(fs, ts, date.trim(), time.trim(), isArrival)
+            }
         }
         LoadContent(result, empty = "Keine Verbindungen gefunden.") { list ->
+            list.firstOrNull()?.let { c ->
+                if (c.origin.isNotBlank() && c.destination.isNotBlank()) {
+                    Text("${c.origin} → ${c.destination}", fontWeight = FontWeight.Bold)
+                }
+            }
             list.forEach { ConnectionCard(it) }
+        }
+    }
+}
+
+/**
+ * Text field with station suggestions from the timetable. Tapping a suggestion
+ * fixes the station by its id; typing again clears that choice.
+ */
+@Composable
+private fun StationField(
+    label: String,
+    vm: HomeScreenViewModel,
+    text: String,
+    onText: (String) -> Unit,
+    picked: Station?,
+    onPick: (Station?) -> Unit,
+) {
+    var suggestions by remember { mutableStateOf<List<Station>>(emptyList()) }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(text, picked) {
+        if (picked != null || text.trim().length < 2) {
+            suggestions = emptyList()
+        } else {
+            delay(300) // wait until typing pauses
+            suggestions = vm.suggestStations(text)
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Field(if (picked != null) "$label ✓" else label, text) {
+            onText(it)
+            if (picked != null && it != picked.name) onPick(null)
+        }
+        if (suggestions.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline)) {
+                suggestions.forEach { st ->
+                    Text(
+                        st.name,
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onPick(st)
+                                onText(st.name)
+                                suggestions = emptyList()
+                                focus.clearFocus()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        fontSize = 18.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    HorizontalDivider()
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun ConnectionCard(c: Connection) {
+    var open by remember(c) { mutableStateOf(false) }
     Card {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxWidth().clickable { open = !open }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    buildString {
+                        append(c.departure)
+                        if (c.depDelay > 0) append(" +${c.depDelay}")
+                        append(" → ${c.arrival}")
+                    },
+                    fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(formatDur(c.durationMin), style = muted())
+                    Text("${c.transfers} Umst.", style = muted())
+                }
+            }
+            if (c.platform.isNotBlank()) {
+                Text("ab Gleis ${c.platform}", style = muted(), modifier = Modifier.padding(top = 4.dp))
+            }
+            FlowChips(c.legs.map { it.label })
             Text(
-                buildString {
-                    append(c.departure)
-                    if (c.depDelay > 0) append(" +${c.depDelay}")
-                    append(" → ${c.arrival}")
-                },
-                fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                if (open) "Details schliessen ▲" else "Details ▼",
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp),
             )
-            Column(horizontalAlignment = Alignment.End) {
-                Text(formatDur(c.durationMin), style = muted())
-                Text("${c.transfers} Umst.", style = muted())
-            }
         }
-        if (c.platform.isNotBlank() || c.destination.isNotBlank()) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (c.platform.isNotBlank()) "Gleis ${c.platform}" else "", style = muted())
-                Text(if (c.destination.isNotBlank()) "→ ${c.destination}" else "", style = muted())
-            }
-        }
-        FlowChips(c.legs.map { it.label })
+        if (open) ConnectionDetails(c.sections)
     }
+}
+
+/** Every ride and walk of a connection: line, direction, stops, platforms, transfer time. */
+@Composable
+private fun ConnectionDetails(sections: List<Section>) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (sections.isEmpty()) Text("Keine Details verfügbar.", style = muted())
+        var prev: Stop? = null
+        sections.forEach { s ->
+            if (s.walk) {
+                Text(
+                    buildString {
+                        append("Fussweg")
+                        if (s.walkMin > 0) append(" ${s.walkMin} min")
+                        if (s.arrival.name.isNotBlank()) append(" bis ${s.arrival.name}")
+                    },
+                    style = muted(),
+                )
+                return@forEach
+            }
+            prev?.let { p ->
+                val m = minutesBetween(p, s.departure)
+                if (m != null) {
+                    Text(
+                        if (m < 0) "Anschluss gefährdet" else "Umsteigen in ${s.departure.name}: $m min" + if (m < 4) " (knapp)" else "",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            var showPasses by remember(s) { mutableStateOf(false) }
+            Column(
+                Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(s.line)
+                    if (s.direction.isNotBlank()) {
+                        Text("Richtung ${s.direction}", style = muted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                StopRow("ab", s.departure)
+                if (s.passes.isNotEmpty()) {
+                    Text(
+                        "${s.passes.size} ${if (s.passes.size == 1) "Zwischenhalt" else "Zwischenhalte"} " +
+                            if (showPasses) "▲" else "▼",
+                        style = muted(),
+                        modifier = Modifier.clickable { showPasses = !showPasses }.padding(vertical = 4.dp),
+                    )
+                    if (showPasses) s.passes.forEach { StopRow("", it, small = true) }
+                }
+                StopRow("an", s.arrival)
+            }
+            prev = s.arrival
+        }
+    }
+}
+
+@Composable
+private fun StopRow(kind: String, st: Stop, small: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            buildString { append(st.time); if (st.delay > 0) append(" +${st.delay}") },
+            fontWeight = if (small) FontWeight.Normal else FontWeight.Bold,
+            fontSize = if (small) 14.sp else 16.sp,
+            modifier = Modifier.width(76.dp),
+        )
+        Text(
+            (if (kind.isNotBlank()) "$kind " else "") + st.name,
+            Modifier.weight(1f),
+            fontSize = if (small) 14.sp else 16.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!small && st.platform.isNotBlank()) {
+            Text(
+                (if (st.platformChanged) "! Gl. " else "Gl. ") + st.platform,
+                fontWeight = if (st.platformChanged) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 16.sp,
+            )
+        }
+    }
+}
+
+/** Minutes between an arrival and the next departure, delays included; null if unknown. */
+private fun minutesBetween(arr: Stop, dep: Stop): Int? {
+    fun mins(t: String): Int? {
+        val p = t.split(":")
+        if (p.size != 2) return null
+        val h = p[0].toIntOrNull() ?: return null
+        val m = p[1].toIntOrNull() ?: return null
+        return h * 60 + m
+    }
+    val a = mins(arr.time)?.plus(arr.delay) ?: return null
+    val d = mins(dep.time)?.plus(dep.delay) ?: return null
+    var diff = d - a
+    if (diff < -12 * 60) diff += 24 * 60 // over midnight
+    return diff
 }
 
 /* ------------------------- Abfahrten ------------------------- */
 @Composable
 private fun AbfahrtenScreen(vm: HomeScreenViewModel) {
-    var station by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+    var station by remember { mutableStateOf<Station?>(null) }
     val result by vm.board.collectAsState()
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+
+    fun load(st: Station) { focus.clearFocus(); vm.loadBoard(st) }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field("Haltestelle", station) { station = it }
-        PrimaryButton("Abfahrten anzeigen") { vm.loadBoard(station.trim()) }
+        StationField("Haltestelle", vm, text, { text = it }, station) { st ->
+            station = st
+            if (st != null) load(st) // a tapped suggestion loads the board at once
+        }
+        PrimaryButton("Abfahrten anzeigen") {
+            scope.launch {
+                val st = station ?: vm.resolveStation("Haltestelle", text).getOrElse {
+                    vm.showBoardError(it.message ?: "Haltestelle fehlt.")
+                    return@launch
+                }
+                station = st; text = st.name
+                load(st)
+            }
+        }
         LoadContent(result, empty = "Keine Abfahrten gefunden.") { (name, list) ->
-            if (name.isNotBlank()) Text(name, style = muted())
+            if (name.isNotBlank()) Text(name, fontWeight = FontWeight.Bold)
             LazyColumn(Modifier.fillMaxWidth()) {
                 items(list) { DepartureRow(it) }
             }
@@ -586,7 +786,7 @@ private fun <T> LoadContent(state: Load<T>, empty: String, content: @Composable 
     when (state) {
         is Load.Idle -> Unit
         is Load.Loading -> Text("Laden…", style = muted())
-        is Load.Err -> Text("Fehler: ${state.message}", style = muted())
+        is Load.Err -> Text(state.message, fontWeight = FontWeight.Bold)
         is Load.Ok -> {
             val v = state.value
             if (v is List<*> && v.isEmpty()) Text(empty, style = muted()) else content(v)

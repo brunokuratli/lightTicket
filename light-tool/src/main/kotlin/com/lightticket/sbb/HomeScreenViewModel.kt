@@ -3,6 +3,7 @@ package com.lightticket.sbb
 import androidx.lifecycle.viewModelScope
 import com.lightticket.sbb.data.Connection
 import com.lightticket.sbb.data.Departure
+import com.lightticket.sbb.data.Station
 import com.lightticket.sbb.data.Ticket
 import com.lightticket.sbb.data.TicketStore
 import com.lightticket.sbb.data.TransportApi
@@ -182,26 +183,56 @@ class HomeScreenViewModel(
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
     fun now(): String = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date())
 
-    fun searchConnections(from: String, to: String, date: String, time: String, isArrival: Boolean) {
-        if (from.isBlank() || to.isBlank()) return
+    /** Station suggestions for a typed text; empty on error (offline etc.). */
+    suspend fun suggestStations(query: String): List<Station> =
+        try { TransportApi.locations(query) } catch (_: Exception) { emptyList() }
+
+    /**
+     * Turns a typed text into a station when the user did not tap a suggestion:
+     * only an exact name match (or a single hit) counts, so «Genova» never
+     * silently becomes «Genève». Otherwise returns an error text for the UI.
+     */
+    suspend fun resolveStation(label: String, text: String): Result<Station> {
+        val q = text.trim()
+        if (q.isEmpty()) return Result.failure(IllegalArgumentException("«$label» fehlt."))
+        val hits = try {
+            TransportApi.locations(q)
+        } catch (e: Exception) {
+            return Result.failure(IllegalStateException("Keine Verbindung zum Fahrplan (${e.message ?: "Fehler"})."))
+        }
+        val exact = hits.firstOrNull { it.name.equals(q, ignoreCase = true) }
+        return when {
+            exact != null -> Result.success(exact)
+            hits.size == 1 -> Result.success(hits[0])
+            hits.isEmpty() -> Result.failure(IllegalArgumentException(
+                "«$q» nicht gefunden. Die Fahrplandaten decken die Schweiz und grosse Bahnhöfe " +
+                    "im nahen Ausland ab (z. B. Milano Centrale).",
+            ))
+            else -> Result.failure(IllegalArgumentException("«$q» ist nicht eindeutig. Bitte einen Ort aus der Liste wählen."))
+        }
+    }
+
+    fun searchConnections(from: Station, to: Station, date: String, time: String, isArrival: Boolean) {
         _connections.value = Load.Loading
         viewModelScope.launch {
             _connections.value = try {
-                Load.Ok(TransportApi.connections(from, to, date, time, isArrival))
+                Load.Ok(TransportApi.connections(from.id, to.id, date, time, isArrival))
             } catch (e: Exception) {
-                Load.Err(e.message ?: "Fehler")
+                Load.Err("Fehler: ${e.message ?: "unbekannt"}")
             }
         }
     }
 
-    fun loadBoard(station: String) {
-        if (station.isBlank()) return
+    fun showConnectionError(message: String) { _connections.value = Load.Err(message) }
+    fun showBoardError(message: String) { _board.value = Load.Err(message) }
+
+    fun loadBoard(station: Station) {
         _board.value = Load.Loading
         viewModelScope.launch {
             _board.value = try {
                 Load.Ok(TransportApi.stationboard(station))
             } catch (e: Exception) {
-                Load.Err(e.message ?: "Fehler")
+                Load.Err("Fehler: ${e.message ?: "unbekannt"}")
             }
         }
     }

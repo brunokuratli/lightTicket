@@ -10,8 +10,8 @@
 [tool]
 id = "com.lightticket.sbb"
 label = "SBB Light"
-versionCode = 1
-versionName = "0.1.0"
+versionCode = 2
+versionName = "0.2.0"
 # INTERNET: Fahrplandaten von transport.opendata.ch.
 # READ_MEDIA_IMAGES: Barcode-Bild eines Tickets aus dem Album übernehmen
 # (über lightContext.media; Tickets bleiben auf dem Gerät).
