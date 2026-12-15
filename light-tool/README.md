@@ -26,7 +26,7 @@ Native Umsetzung von SBB Light für das **Light Phone III** mit dem offiziellen
 
 | Datei | Inhalt |
 |-------|--------|
-| `lighttool.toml` | Tool-Manifest nach SDK-Schema: `id`, `label`, `versionCode`, `versionName`, Berechtigungen `INTERNET` und `READ_MEDIA_IMAGES`, `serverPackage` |
+| `lighttool.toml` | Tool-Manifest nach SDK-Schema: `id`, `label`, `versionCode`, `versionName`, Berechtigungen `INTERNET`, `READ_MEDIA_IMAGES` und `CAMERA` (Abholschein scannen), `serverPackage` |
 | `build.gradle.kts` | Ersetzt `tool/build.gradle.kts` im light-sdk; Plugins und Versionen aus dessen Version-Catalog, hängt nur an `:sdk:client` |
 | `ci/prepare.sh` | Setzt `light-tool/` ins `:tool`-Modul eines light-sdk-Checkouts ein (klont bei Bedarf am gepinnten Commit) |
 | `ci/light-sdk.ref` | Gepinnter light-sdk-Commit |
@@ -35,6 +35,9 @@ Native Umsetzung von SBB Light für das **Light Phone III** mit dem offiziellen
 | `…/data/TransportApi.kt` | Fahrplan über `transport.opendata.ch` (HttpURLConnection + org.json) |
 | `…/data/TicketStore.kt` | Ticket-Wallet: Bilder + JSON-Index im privaten Speicher (`lightContext.filesDir`) |
 | `…/data/Models.kt` | Datenklassen |
+| `…/BillettScreen.kt`, `…/BillettModel.kt` | Billett-Teil des Reiters Tickets: Heute-Karte, «Billett holen», Kontrollansicht, Merkzettel, Wegweiser |
+| `…/schleuse/` | Abholcode, Entschlüsseln und Abholen von `perron.okura.ch/s` (siehe [`docs/BILLETT-SCHLEUSE.md`](../docs/BILLETT-SCHLEUSE.md)) |
+| `…/billett/` | Billette und Reisetage im privaten Speicher, Einordnung nach Tag, Merkzettel |
 | `…/ui/Theme.kt` | Monochromes Schwarz-Weiss-Theme (Material 3) |
 
 Kein eigenes `AndroidManifest.xml`: Das light-sdk-Plugin erzeugt es aus

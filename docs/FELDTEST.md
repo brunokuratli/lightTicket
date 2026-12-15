@@ -56,3 +56,19 @@ Kontrollpersonal fragt. Bei Zweifeln sofort die Rückfallebene zeigen.
   (Konzept 5.2: SBB-Community verlangt das PDF).
 
 Ergebnis in Notion (Aufgabe OKA-113) und in diesem Repo als Nachtrag festhalten.
+
+## Billett holen (ab Tool 0.3.0, sobald perron.okura.ch/s live ist)
+
+Prüft den Weg ohne Kabel und ohne Tool Manager. Dauer: 5 Minuten, zu Hause.
+
+1. Am Computer `perron.okura.ch/s` öffnen, ein Billett-PDF wählen, Reisetag
+   setzen, «Verschlüsseln und bereitlegen».
+2. Auf dem Light Phone: Tickets → «Billett holen» → «Code scannen», den
+   Abholschein am Bildschirm scannen.
+3. Erwartet: «Das Billett ist auf dem Telefon», auf der Webseite erscheint
+   «Abgeholt». Das Billett steht in der Liste mit dem richtigen Reisetag.
+4. Zweiter Durchgang mit getipptem Code statt Scan (ein zweites PDF bereitlegen).
+
+Notieren: Fragt das Telefon nach der Kamera und liest der Scanner den Schein?
+Wie lange dauert «Schlüssel wird berechnet»? Wie mühsam ist das Tippen der
+16 Zeichen? Steht das Billett am Reisetag oben als «HEUTE GÜLTIG»?

@@ -62,7 +62,7 @@ jobs:
 
       # Android-SDK ist auf ubuntu-latest vorinstalliert ($ANDROID_HOME);
       # fehlende Plattformen lädt das Android-Gradle-Plugin selbst nach.
-      - name: Unit-Tests (QR-Ausschnitt, Billett-Dateien)
+      - name: Unit-Tests (QR-Ausschnitt, Billett-Dateien, Abholcode, Paket, Ablage)
         working-directory: light-sdk
         run: ./gradlew --stacktrace -DlightSdk.toolOnly=true :tool:testDebugUnitTest
 
