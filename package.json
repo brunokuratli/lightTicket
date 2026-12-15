@@ -1,7 +1,7 @@
 {
   "name": "sbb-light",
   "private": true,
-  "description": "Tests for the SBB Light PWA. The app itself has no build step and no runtime dependencies.",
+  "description": "Tests for the Perron PWA. The app itself has no build step and no runtime dependencies.",
   "scripts": {
     "test": "playwright test --trace off"
   },

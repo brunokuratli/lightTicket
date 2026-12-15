@@ -1,6 +1,6 @@
-# SBB Light — natives Light-Phone-III-Tool (light-sdk)
+# Perron — natives Light-Phone-III-Tool (light-sdk)
 
-Native Umsetzung von SBB Light für das **Light Phone III** mit dem offiziellen
+Native Umsetzung von Perron für das **Light Phone III** mit dem offiziellen
 [light-sdk](https://github.com/lightphone/light-sdk) (Kotlin + Jetpack Compose).
 
 > [!WARNING]
@@ -105,7 +105,7 @@ Repo oder ein Fork nötig ist.
 ## Billett-PDF vom Computer (Tool Manager)
 
 1. Light Phone III und Computer im selben WLAN.
-2. Am Computer den Tool Manager von Light im Browser öffnen, «SBB Light» →
+2. Am Computer den Tool Manager von Light im Browser öffnen, «Perron» →
    «Billette» wählen, das Original-PDF des Billetts (oder ein Bild des
    QR-Codes) hochladen.
 3. Im Tool unter «Tickets» → «Billett-PDF vom Computer» erscheint die Datei.

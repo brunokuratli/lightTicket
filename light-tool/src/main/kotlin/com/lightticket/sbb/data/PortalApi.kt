@@ -24,10 +24,11 @@ class PortalException(message: String, val status: Int = 0) : Exception(message)
 object PortalApi {
 
     /**
-     * Address of the portal. Placeholder until the portal is deployed and the
-     * product name (without «SBB») is decided; see portal/README.md.
+     * Address of the Perron portal (decided 14.12.2026: no own domain, a
+     * subdomain of okura.ch). Not deployed yet: until DNS and the Cloudflare
+     * worker exist, sign-in fails with «nicht erreichbar»; see portal/README.md.
      */
-    const val BASE_URL = "https://portal.example.invalid"
+    const val BASE_URL = "https://perron.okura.ch"
 
     private const val MAX_PDF_BYTES = 5L * 1024 * 1024
 

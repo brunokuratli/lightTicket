@@ -1,5 +1,5 @@
 // Die Portal-Seite: eine HTML-Datei, schwarz-weiss, ohne fremde Skripte.
-// Arbeitsname «Billett-Portal», bis der Name ohne «SBB» entschieden ist.
+// Name «Perron», Adresse perron.okura.ch (Entscheid 14.12.2026, siehe config.js).
 
 // Die Seite ist statisch; alle Kontodaten kommen per /api/me und werden mit
 // textContent gesetzt (kein innerHTML).
@@ -9,7 +9,7 @@ export function portalPage() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Billett-Portal</title>
+<title>Perron</title>
 <style>
   :root { --fg:#000; --bg:#fff; --muted:#555; --line:#000; }
   @media (prefers-color-scheme: dark) { :root { --fg:#fff; --bg:#000; --muted:#aaa; --line:#fff; } }
@@ -31,8 +31,8 @@ export function portalPage() {
 </head>
 <body>
 <main>
-  <h1>Billett-Portal</h1>
-  <p class="muted">Kaufbestätigung weiterleiten, Billett auf dem Light Phone abholen. Arbeitsname, Prototyp.</p>
+  <h1>Perron</h1>
+  <p class="muted">Kaufbestätigung an deine Adresse @perron.okura.ch weiterleiten, Billett auf dem Light Phone abholen. Prototyp.</p>
   <p class="msg" id="msg" role="status"></p>
 
   <div id="out">

@@ -1,4 +1,4 @@
-# Anleitung: SBB Light benutzen & aufs Light Phone III bringen
+# Anleitung: Perron benutzen & aufs Light Phone III bringen
 
 Diese Anleitung hat zwei Teile:
 
@@ -94,7 +94,7 @@ Das Light Phone III nutzt für eigene Tools das offizielle **light-sdk**
    ./gradlew :tool:assembleDebug
    adb install -r tool/build/outputs/apk/debug/tool-debug.apk
    ```
-4. Die App **„SBB Light"** erscheint in der Tool-Liste des Light Phone.
+4. Die App **„Perron"** erscheint in der Tool-Liste des Light Phone.
 
 ### B4. Ticket hinterlegen
 

@@ -1,6 +1,6 @@
 {
-  "name": "SBB Light",
-  "short_name": "SBB Light",
+  "name": "Perron",
+  "short_name": "Perron",
   "description": "Schweizer Fahrplan und Ticket-Wallet – minimalistisch, offline-fähig.",
   "lang": "de-CH",
   "start_url": "./",

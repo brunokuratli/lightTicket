@@ -1,4 +1,4 @@
-# Light-Tool-Manifest für SBB Light.
+# Light-Tool-Manifest für Perron.
 #
 # Schema gemäss light-sdk docs/tool_metadata/README.md (gepinnter Stand siehe
 # light-tool/ci/light-sdk.ref). Das light-sdk-Plugin erzeugt daraus das
@@ -9,11 +9,11 @@
 
 [tool]
 id = "com.lightticket.sbb"
-label = "SBB Light"
+label = "Perron"
 versionCode = 1
 versionName = "0.1.0"
 # INTERNET: Fahrplandaten von transport.opendata.ch und Billett-Abholung
-# aus dem Portal (portal/ in diesem Repo, nur mit Portal-Login).
+# aus dem Portal perron.okura.ch (portal/ in diesem Repo, nur mit Perron-Login).
 # READ_MEDIA_IMAGES: Barcode-Bild eines Tickets aus dem Album übernehmen
 # (über lightContext.media; Tickets bleiben auf dem Gerät).
 permissions = ["android.permission.INTERNET", "android.permission.READ_MEDIA_IMAGES"]

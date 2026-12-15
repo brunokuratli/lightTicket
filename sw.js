@@ -6,7 +6,7 @@
  * answered within NET_TIMEOUT (weak signal on a train), the cached copy is
  * served at once and the network answer still refreshes the cache.
  * Timetable API calls are network-only (live data, never served stale). */
-const CACHE = 'sbb-light-v2';
+const CACHE = 'sbb-light-v3';
 const NET_TIMEOUT = 2500; // ms
 const SHELL = [
   './',

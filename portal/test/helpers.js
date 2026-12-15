@@ -4,8 +4,9 @@
 import { createPortal } from '../src/app.js';
 import { MemoryStore } from '../src/store.js';
 import { b64 } from '../src/crypto.js';
+import { PERRON_HOST } from '../src/config.js';
 
-export const DOMAIN = 'in.example.test';
+export const DOMAIN = PERRON_HOST;
 export const PDF = new TextEncoder().encode('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
 
 export function b64lines(bytes) {
@@ -105,7 +106,7 @@ export function browser(portal) {
     const h = { ...headers };
     if (cookie) h.cookie = cookie;
     if (body !== undefined) h['content-type'] = 'application/json';
-    const res = await portal.fetch(new Request('https://portal.example.test' + path, {
+    const res = await portal.fetch(new Request('https://' + PERRON_HOST + path, {
       method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined,
     }));
     const sc = res.headers.get('set-cookie');

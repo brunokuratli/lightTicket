@@ -1,6 +1,6 @@
 name: Light Tool APK
 
-# Baut das Light-Phone-III-Tool «SBB Light» (light-tool/) als Debug-APK im
+# Baut das Light-Phone-III-Tool «Perron» (light-tool/) als Debug-APK im
 # gepinnten light-sdk (light-tool/ci/light-sdk.ref) und lädt es als Artefakt hoch.
 # Keine Secrets nötig: signiert wird mit dem öffentlichen Entwicklungs-Schlüssel
 # aus dem light-sdk.
@@ -47,7 +47,7 @@ jobs:
           path: light-sdk
           persist-credentials: false
 
-      - name: SBB Light ins :tool-Modul einsetzen
+      - name: Perron ins :tool-Modul einsetzen
         run: light-tool/ci/prepare.sh light-sdk
 
       # Das light-sdk-Plugin verlangt eine Java-17-Toolchain.

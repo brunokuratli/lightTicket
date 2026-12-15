@@ -4,18 +4,19 @@
 //   PORTAL_KV     Workers KV   Konten, Sitzungen, Billett-Index
 //   PORTAL_BLOBS  R2           verschlüsselte Billett-PDFs
 //   DATA_KEY      Secret       32 Byte base64, Schlüssel für die PDFs
-//   MAIL_DOMAIN   Variable     Domain der Weiterleitungsadressen
+//   MAIL_DOMAIN   Variable     Domain der Weiterleitungsadressen (Standard: perron.okura.ch)
 //   ABO_REQUIRED  Variable     "true" sperrt die Abholung ohne Abo (Standard: frei)
 
 import { createPortal, assertNoLiveKeys } from './app.js';
 import { CloudflareStore } from './store.js';
+import { PERRON_HOST } from './config.js';
 
 function portal(env) {
   assertNoLiveKeys(env);
   return createPortal({
     store: new CloudflareStore(env.PORTAL_KV, env.PORTAL_BLOBS),
     dataKey: env.DATA_KEY,
-    mailDomain: String(env.MAIL_DOMAIN || '').toLowerCase(),
+    mailDomain: String(env.MAIL_DOMAIN || PERRON_HOST).toLowerCase(),
     aboRequired: env.ABO_REQUIRED === 'true',
     fetchImpl: (url, init) => fetch(url, init),
   });

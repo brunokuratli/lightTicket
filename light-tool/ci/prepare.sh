@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Passt SBB Light (light-tool/) in einen light-sdk-Checkout ein.
+# Passt Perron (light-tool/) in einen light-sdk-Checkout ein.
 #
 #   light-tool/ci/prepare.sh <light-sdk-verzeichnis>
 #
@@ -62,4 +62,4 @@ rm -f "$tool_dir/lighttool.toml" "$tool_dir/build.gradle.kts"
 cp "$tool_src/lighttool.toml" "$tool_src/build.gradle.kts" "$tool_dir/"
 cp -R "$tool_src/src" "$tool_dir/src"
 
-echo "SBB Light in $tool_dir eingesetzt (light-sdk $actual)."
+echo "Perron in $tool_dir eingesetzt (light-sdk $actual)."

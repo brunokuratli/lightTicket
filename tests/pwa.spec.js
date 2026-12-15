@@ -33,7 +33,7 @@ async function addTicket(page, file, title) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
-  await expect(page.getByRole('heading', { name: /SBB/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Perron' })).toBeVisible();
 });
 
 test('Fahrplan: echte Suche Zürich HB → Bern mit Quellenangabe', async ({ page }, testInfo) => {
@@ -155,12 +155,12 @@ test('Ticket: bleibt offline sichtbar (Service Worker, IndexedDB)', async ({ pag
     hang = true;
     const t0 = Date.now();
     await page.reload({ timeout: 15_000 });
-    await expect(page.getByRole('heading', { name: /SBB/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Perron' })).toBeVisible();
     expect(Date.now() - t0).toBeLessThan(12_000);
 
     await stop();
     await page.reload();
-    await expect(page.getByRole('heading', { name: /SBB/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Perron' })).toBeVisible();
     await openTab(page, 'Tickets');
     const card = page.locator('.ticket').filter({ hasText: 'Offline-Test' });
     await expect(card).toBeVisible();

@@ -14,9 +14,9 @@ zweiten Telefon oder A4-Ausdruck), damit der Test nie zur Busse wird.
 
 1. Billett im SBB-Webshop oder in der SBB-App kaufen, **PDF herunterladen**
    (Original, nicht weiterleiten, nicht drucken und abfotografieren).
-2. **Light Phone III** (Tool «SBB Light», Debug-APK aus der CI):
+2. **Light Phone III** (Tool «Perron», Debug-APK aus der CI):
    - Telefon und Computer im selben WLAN.
-   - Am Computer den Tool Manager von Light öffnen → «SBB Light» →
+   - Am Computer den Tool Manager von Light öffnen → «Perron» →
      «Billette» → PDF hochladen.
    - Im Tool: «Tickets» → «Billett-PDF vom Computer» → «Zeigen».
      Prüfen: «QR gross» zeigt den Code scharf, «Ganze Seite» zeigt das Billett

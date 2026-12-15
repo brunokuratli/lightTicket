@@ -1,19 +1,24 @@
-# Billett-Portal (Arbeitsname)
+# Perron – Portal (perron.okura.ch)
 
 Stand: 08.12.2026. Prototyp für **Variante A plus Konto** aus
 [PR #10](https://github.com/brunokuratli/lightTicket/pull/10) (Auftrag OKA-227).
 **Nicht deployt.** Keine Zahlung, keine Live-Schlüssel, kein SwissPass-Login.
-«Billett-Portal» ist ein Arbeitsname; der Name ohne «SBB» ist noch offen.
+
+**Name und Adresse (Entscheid Inhaber 14.12.2026, OKA-949):** Das Produkt heisst
+**Perron**. Keine eigene Domain: Portal und Weiterleitungsadressen laufen über
+die Unterdomain **`perron.okura.ch`** (`src/config.js`). Der DNS-Eintrag dafür
+fehlt noch; bis dahin ist die Adresse nicht erreichbar.
+Absender von Kundenmails ist nie ein persönliches okura.ch-Postfach.
 
 ## Was es tut
 
 1. **Konto:** Mailadresse und Passwort im Portal. Das Portal vergibt eine
-   **persönliche Weiterleitungsadresse**, z. B. `k49vnmg2pc@in.<domain>`.
+   **persönliche Weiterleitungsadresse**, z. B. `k49vnmg2pc@perron.okura.ch`.
 2. **Weiterleiten:** Die Person leitet die Kaufbestätigung an diese Adresse
    weiter (von Hand oder per Mailregel). Das Portal nimmt nur das
    **Billett-PDF** heraus, nie den Mailtext, verschlüsselt es und hält es
    höchstens 72 Stunden bereit.
-3. **Abholen:** Im Light-Tool unter «Tickets» einmal mit dem Portal-Login
+3. **Abholen:** Im Light-Tool «Perron» unter «Tickets» einmal mit dem Perron-Login
    anmelden. Das Tool holt die PDFs beim Öffnen des Tabs, prüft sie (`%PDF`),
    legt sie im privaten Speicher ab und löscht sie danach im Portal. Gezeigt
    werden sie wie Tool-Manager-Billette (QR gross, ganze Seite).
@@ -32,10 +37,11 @@ Stand: 08.12.2026. Prototyp für **Variante A plus Konto** aus
 | `src/extract.js` | Billett finden: PDF-Anhang, sonst Link auf erlaubten Host (nur `sbb.ch`), nur echtes PDF bis 5 MB |
 | `src/crypto.js` | PBKDF2 für Passwörter, Tokens, AES-256-GCM für die PDFs |
 | `src/store.js` | Speicher: `MemoryStore` (Tests, lokal) und `CloudflareStore` (KV + R2) |
+| `src/config.js` | Name «Perron» und Adresse `perron.okura.ch` an einer Stelle |
 | `src/page.js` | Portal-Seite (HTML, schwarz-weiss, ohne fremde Skripte) |
 | `dev.js` | lokaler Probebetrieb ohne Cloudflare |
 | `tools/analyse-mail.js` | Aufbau einer echten Mail (.eml) ansehen, ohne Inhalte auszugeben |
-| `test/` | 23 Tests (`npm test`), laufen in CI (`.github/workflows/portal-tests.yml`) |
+| `test/` | 28 Tests (`npm test`), davon 5 zu Name und Adresse (`config.test.js`), laufen in CI (`.github/workflows/portal-tests.yml`) |
 
 ### API (Kurzfassung)
 
@@ -70,7 +76,7 @@ Sonst weist der Worker die Mail mit Begründung ab (`setReject`). Höchstens
 ```bash
 cd portal
 node dev.js                 # Node 20 oder neuer; keine Installation nötig
-# Chrome: http://localhost:8787 → Konto eröffnen → Adresse erscheint
+# Chrome: http://localhost:8787 → Konto eröffnen → Adresse …@perron.okura.ch erscheint
 ```
 
 Eine Mail nachspielen (z. B. eine echte Kaufbestätigung, in Apple Mail über
@@ -88,13 +94,18 @@ nur im Arbeitsspeicher und ist nach dem Beenden weg.
 
 ## Vor dem ersten echten Test (macht der Inhaber)
 
-1. Cloudflare-Konto, Workers Paid (rund USD 5 pro Monat, PR #10), KV-Namespace
-   und R2-Bucket anlegen; `wrangler.toml.example` → `wrangler.toml`.
-2. Domain bzw. Unterdomain für die Adressen festlegen (Name ohne «SBB»),
-   Email Routing mit Catch-all auf den Worker.
+1. Cloudflare-Konto, Workers Paid (rund USD 5 pro Monat laut PR #10,
+   **Preis ungeprüft**), KV-Namespace und R2-Bucket anlegen;
+   `wrangler.toml.example` → `wrangler.toml` (Name, Bucket und
+   `MAIL_DOMAIN = "perron.okura.ch"` stehen schon drin).
+2. **DNS für `perron.okura.ch`** (keine Domain kaufen): Liegt die Zone
+   `okura.ch` bei Cloudflare, legt Cloudflare die Einträge selbst an –
+   Custom Domain des Workers (Webseite) und MX/SPF von Email Routing für die
+   Unterdomain (Catch-all → Worker `perron`). Liegt sie woanders, braucht es
+   dort einen Eintrag oder eine Delegation der Unterdomain an Cloudflare.
+   **Wo die Zone liegt, ist ungeprüft.**
 3. `DATA_KEY` als Secret setzen (nie ins Repo).
-4. `PortalApi.BASE_URL` im Light-Tool auf die Portal-Adresse setzen
-   (heute Platzhalter `https://portal.example.invalid`).
+4. `PortalApi.BASE_URL` im Light-Tool steht schon auf `https://perron.okura.ch`.
 5. Datenschutzerklärung (revDSG Art. 19), Auftragsbearbeitung mit Cloudflare,
    R2-Speicherort; siehe PR #10, Abschnitt Datenschutz.
 

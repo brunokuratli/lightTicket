@@ -75,7 +75,7 @@ private fun SbbLightApp(vm: HomeScreenViewModel) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 Text(
-                    "SBB Light",
+                    "Perron",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(16.dp),
@@ -279,7 +279,7 @@ private fun PortalSection(vm: HomeScreenViewModel) {
     var password by remember { mutableStateOf("") }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.fetchFromPortal() }
 
-    Text("Billette aus dem Portal", fontWeight = FontWeight.Bold)
+    Text("Billette von perron.okura.ch", fontWeight = FontWeight.Bold)
     if (state.signedIn) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PrimaryButton(if (state.busy) "Bitte warten …" else "Billette abholen", small = true) {
@@ -289,10 +289,10 @@ private fun PortalSection(vm: HomeScreenViewModel) {
         }
     } else {
         Text(
-            "Kaufbestätigung an deine Portal-Adresse weiterleiten, hier einmal mit dem Portal-Login anmelden.",
+            "Kaufbestätigung an deine Perron-Adresse (…@perron.okura.ch) weiterleiten, hier einmal mit dem Perron-Login anmelden.",
             style = muted(),
         )
-        Field("Mailadresse (Portal)", email) { email = it }
+        Field("Mailadresse (Perron-Konto)", email) { email = it }
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
@@ -320,8 +320,8 @@ private fun SharedTicketsSection(vm: HomeScreenViewModel) {
     Text("Billett-PDFs auf dem Telefon", fontWeight = FontWeight.Bold)
     if (shared.isEmpty()) {
         Text(
-            "Aus dem Portal abholen oder am Computer im selben WLAN den Tool Manager öffnen, " +
-                "«SBB Light» → «Billette» wählen und das Billett-PDF hochladen. Es erscheint dann hier.",
+            "Von perron.okura.ch abholen oder am Computer im selben WLAN den Tool Manager öffnen, " +
+                "«Perron» → «Billette» wählen und das Billett-PDF hochladen. Es erscheint dann hier.",
             style = muted(),
         )
     }
@@ -331,7 +331,7 @@ private fun SharedTicketsSection(vm: HomeScreenViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(s.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        (if (s.kind == FileKind.PDF) "PDF" else "Bild") + if (s.source == Source.PORTAL) " · Portal" else "",
+                        (if (s.kind == FileKind.PDF) "PDF" else "Bild") + if (s.source == Source.PORTAL) " · Perron" else "",
                         style = muted(),
                     )
                 }

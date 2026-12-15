@@ -270,6 +270,9 @@ einem Entscheid für Weg 3.
   opentransportdata.swiss regeln die Marke nicht. Ob und wie der Name «SBB»
   verwendet werden darf, ist hier **nicht geprüft und nicht entschieden**;
   siehe Frage in Abschnitt 7.
+  **Nachtrag 14.12.2026 (OKA-949):** Der Inhaber hat entschieden: Name
+  **«Perron»**, Adresse `perron.okura.ch`, keine eigene Domain. Die Paket-ID
+  `com.lightticket.sbb` ist unverändert und bleibt offen (Frage 7.2).
 
 ---
 
@@ -423,7 +426,7 @@ Schlüssel im API Manager (beantragt erst nach Entscheid).
 ## 7. Offene Fragen an den Inhaber
 
 1. **Name:** Bleibt «SBB Light», oder ein Name ohne «SBB»? (Marke nicht
-   geprüft, siehe 4.3.)
+   geprüft, siehe 4.3.) **Entschieden 14.12.2026: «Perron».**
 2. **Paket-ID:** `com.lightticket.sbb` ist bei Light nach der ersten
    Einreichung nicht mehr änderbar. Welche Domain bzw. welcher Name soll darin
    stehen?

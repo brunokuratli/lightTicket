@@ -266,7 +266,7 @@ class HomeScreenViewModel(
                 }
                 e.message ?: "Abholen fehlgeschlagen."
             } catch (e: Exception) {
-                "Kein Netz oder Portal nicht erreichbar (${e.message ?: "Fehler"})."
+                "Kein Netz oder perron.okura.ch nicht erreichbar (${e.message ?: "Fehler"})."
             }
             _portal.value = PortalState(signedIn = true, message = message)
             refreshShared()

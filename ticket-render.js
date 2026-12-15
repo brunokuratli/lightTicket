@@ -1,4 +1,4 @@
-/* SBB Light — turn an imported ticket file into images that can be shown offline.
+/* Perron — turn an imported ticket file into images that can be shown offline.
  *
  * PDF:   every page is rendered with pdf.js (vendor/pdfjs, Apache-2.0) to a PNG.
  * QR:    jsQR (vendor/jsqr, Apache-2.0) only *locates* the code; the enlarged
