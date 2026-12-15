@@ -3,7 +3,15 @@ package com.lightticket.sbb.ticket
 /** What a file uploaded through the Tool Manager is, judged by its name. */
 enum class FileKind { PDF, IMAGE }
 
-data class SharedTicket(val name: String, val kind: FileKind, val lastModifiedMillis: Long) {
+/** Where a ticket file came from: Tool Manager upload or portal pickup. */
+enum class Source { TOOL_MANAGER, PORTAL }
+
+data class SharedTicket(
+    val name: String,
+    val kind: FileKind,
+    val lastModifiedMillis: Long,
+    val source: Source = Source.TOOL_MANAGER,
+) {
     /** Name without extension, «_» as space: «Billett_Zuerich_Bern.pdf» → «Billett Zuerich Bern». */
     val title: String
         get() = name.substringBeforeLast('.', name).replace('_', ' ').trim().ifBlank { name }

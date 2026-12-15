@@ -1,5 +1,5 @@
 /*
- * Build-Skript des `:tool`-Moduls von SBB Light.
+ * Build-Skript des `:tool`-Moduls von Perron.
  *
  * Diese Datei ersetzt im light-sdk-Checkout `tool/build.gradle.kts` (siehe
  * light-tool/ci/prepare.sh). Sie folgt dem `tool/`-Gerüst und

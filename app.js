@@ -1,4 +1,4 @@
-/* SBB Light — a minimal Swiss timetable + ticket wallet.
+/* Perron — a minimal Swiss timetable + ticket wallet.
  *
  * Timetable data: transport.opendata.ch (public, no API key, CORS enabled).
  * Tickets: original PDF (or image) plus rendered pages and a QR crop, stored

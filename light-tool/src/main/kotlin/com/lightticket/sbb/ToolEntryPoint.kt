@@ -10,9 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Makes SBB Light «Tool Manager capable» (light-sdk docs/tool_manager): on a
+ * Makes Perron «Tool Manager capable» (light-sdk docs/tool_manager): on a
  * computer in the same network the user opens the Tool Manager in the browser,
- * picks «SBB Light» → «Billette» and uploads the ticket PDF (or an image of
+ * picks «Perron» → «Billette» and uploads the ticket PDF (or an image of
  * the QR code). It lands in the tool's files/shared/billette and never leaves
  * the phone again. This replaces the file picker, which the SDK does not allow.
  */
@@ -25,7 +25,7 @@ object ToolEntryPoint : LightEntryPoint {
     val updates: StateFlow<Long> = _updates.asStateFlow()
 
     override fun getToolManagerManifest(): ClientToolManifest = ClientToolManifest(
-        title = "SBB Light",
+        title = "Perron",
         roots = listOf(
             ClientLeafNode(
                 FileBrowserSpec(
