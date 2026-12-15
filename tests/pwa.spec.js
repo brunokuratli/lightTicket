@@ -147,8 +147,8 @@ test('Ticket: bleibt offline sichtbar (Service Worker, IndexedDB)', async ({ pag
     });
     await expect.poll(() => page.evaluate(async () => {
       const keys = await caches.keys();
-      if (!keys.includes('sbb-light-v2')) return 0;
-      return (await (await caches.open('sbb-light-v2')).keys()).length;
+      if (!keys.includes('sbb-light-v3')) return 0;
+      return (await (await caches.open('sbb-light-v3')).keys()).length;
     })).toBeGreaterThanOrEqual(10);
 
     // weak signal: the app must start from the cache after the network timeout
