@@ -1,0 +1,35 @@
+# Vorlage für Cloudflare. NICHT deployt; Bucket und Adresse setzt der Inhaber.
+# Kopieren nach wrangler.toml, dann `npx wrangler deploy` (Wrangler 4.36 oder neuer).
+name = "perron-schleuse"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# Die Seite (public/s/…) liegt unter perron.okura.ch/s/; nur /s/api/* läuft durch den Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/s/api/*"]
+
+[[r2_buckets]]
+binding = "SCHLEUSE"
+bucket_name = "perron-schleuse"     # Lifecycle-Regel als Rückfall: Objekte nach 3 Tagen löschen
+
+# Höchstens 10 abgelegte Billette je Minute und Absender-IP.
+[[ratelimits]]
+name = "BREMSE"
+namespace_id = "4801"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[triggers]
+crons = ["23 * * * *"]              # stündlich abgelaufene Pakete löschen
+
+# Adresse: nur der Pfad /s der Subdomain, damit das Portal (portal/, PR 13) den Rest
+# von perron.okura.ch bedienen kann. Setzt voraus, dass die Zone okura.ch bei
+# Cloudflare liegt (ungeprüft).
+#
+# [[routes]]
+# pattern = "perron.okura.ch/s*"
+# zone_name = "okura.ch"
