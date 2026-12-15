@@ -17,6 +17,7 @@ import com.thelightphone.sdk.LightFileShare
 import com.thelightphone.sdk.LightMedia
 import com.thelightphone.sdk.LightViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -183,9 +184,19 @@ class HomeScreenViewModel(
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
     fun now(): String = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date())
 
-    /** Station suggestions for a typed text; empty on error (offline etc.). */
+    /**
+     * Station suggestions for a typed text; empty on error (offline etc.).
+     * A cancelled request is rethrown, never turned into an empty list: an older,
+     * cancelled lookup must not overwrite newer suggestions.
+     */
     suspend fun suggestStations(query: String): List<Station> =
-        try { TransportApi.locations(query) } catch (_: Exception) { emptyList() }
+        try {
+            TransportApi.locations(query)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
 
     /**
      * Turns a typed text into a station when the user did not tap a suggestion:
@@ -197,6 +208,8 @@ class HomeScreenViewModel(
         if (q.isEmpty()) return Result.failure(IllegalArgumentException("«$label» fehlt."))
         val hits = try {
             TransportApi.locations(q)
+        } catch (e: CancellationException) {
+            throw e // cancelled, not offline: no error text
         } catch (e: Exception) {
             return Result.failure(IllegalStateException("Keine Verbindung zum Fahrplan (${e.message ?: "Fehler"})."))
         }
@@ -212,28 +225,48 @@ class HomeScreenViewModel(
         }
     }
 
+    private var searchJob: Job? = null
+    private var boardJob: Job? = null
+
+    /** Starts a connection search; a still running older search is cancelled first. */
     fun searchConnections(from: Station, to: Station, date: String, time: String, isArrival: Boolean) {
+        searchJob?.cancel()
         _connections.value = Load.Loading
-        viewModelScope.launch {
-            _connections.value = try {
+        searchJob = viewModelScope.launch {
+            val result = try {
                 Load.Ok(TransportApi.connections(from.id, to.id, date, time, isArrival))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Load.Err("Fehler: ${e.message ?: "unbekannt"}")
             }
+            _connections.value = result
         }
     }
 
-    fun showConnectionError(message: String) { _connections.value = Load.Err(message) }
-    fun showBoardError(message: String) { _board.value = Load.Err(message) }
+    fun showConnectionError(message: String) {
+        searchJob?.cancel() // an older search must not replace the error
+        _connections.value = Load.Err(message)
+    }
 
+    fun showBoardError(message: String) {
+        boardJob?.cancel()
+        _board.value = Load.Err(message)
+    }
+
+    /** Loads a departure board; a still running older load is cancelled first. */
     fun loadBoard(station: Station) {
+        boardJob?.cancel()
         _board.value = Load.Loading
-        viewModelScope.launch {
-            _board.value = try {
+        boardJob = viewModelScope.launch {
+            val result = try {
                 Load.Ok(TransportApi.stationboard(station))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Load.Err("Fehler: ${e.message ?: "unbekannt"}")
             }
+            _board.value = result
         }
     }
 

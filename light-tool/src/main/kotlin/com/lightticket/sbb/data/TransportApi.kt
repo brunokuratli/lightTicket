@@ -94,17 +94,19 @@ object TransportApi {
                     if (label.isBlank()) null else Leg(label)
                 }
             } ?: emptyList()
+            val head = stop(f, "departure") // same platform rule as in the details
             Connection(
                 departure = fmtTime(f?.optString("departure")),
                 arrival = fmtTime(t?.optString("arrival")),
                 depDelay = f?.optInt("delay", 0) ?: 0,
-                platform = f?.optString("platform").orEmpty().takeUnless { it == "null" }.orEmpty(),
+                platform = head.platform,
                 destination = t?.optJSONObject("station")?.optString("name").orEmpty(),
                 durationMin = parseDuration(c.optString("duration")),
                 transfers = c.optInt("transfers", 0),
                 legs = if (legs.isEmpty()) listOf(Leg("Fussweg")) else legs,
                 origin = f?.optJSONObject("station")?.optString("name").orEmpty(),
                 sections = c.optJSONArray("sections")?.let { parseSections(it) } ?: emptyList(),
+                platformChanged = head.platformChanged,
             )
         }
     }
