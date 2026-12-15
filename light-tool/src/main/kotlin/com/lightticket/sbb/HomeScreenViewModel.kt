@@ -7,6 +7,7 @@ import com.lightticket.sbb.data.Station
 import com.lightticket.sbb.data.Ticket
 import com.lightticket.sbb.data.TicketStore
 import com.lightticket.sbb.data.TransportApi
+import com.lightticket.sbb.data.unlessCancelled
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.lightticket.sbb.ticket.FileKind
@@ -17,7 +18,6 @@ import com.thelightphone.sdk.LightFileShare
 import com.thelightphone.sdk.LightMedia
 import com.thelightphone.sdk.LightViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -190,13 +190,7 @@ class HomeScreenViewModel(
      * cancelled lookup must not overwrite newer suggestions.
      */
     suspend fun suggestStations(query: String): List<Station> =
-        try {
-            TransportApi.locations(query)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
-        }
+        unlessCancelled({ TransportApi.locations(query) }) { emptyList() }
 
     /**
      * Turns a typed text into a station when the user did not tap a suggestion:
@@ -206,11 +200,8 @@ class HomeScreenViewModel(
     suspend fun resolveStation(label: String, text: String): Result<Station> {
         val q = text.trim()
         if (q.isEmpty()) return Result.failure(IllegalArgumentException("«$label» fehlt."))
-        val hits = try {
-            TransportApi.locations(q)
-        } catch (e: CancellationException) {
-            throw e // cancelled, not offline: no error text
-        } catch (e: Exception) {
+        // cancelled, not offline: rethrown, no error text
+        val hits = unlessCancelled({ TransportApi.locations(q) }) { e ->
             return Result.failure(IllegalStateException("Keine Verbindung zum Fahrplan (${e.message ?: "Fehler"})."))
         }
         val exact = hits.firstOrNull { it.name.equals(q, ignoreCase = true) }
@@ -233,15 +224,29 @@ class HomeScreenViewModel(
         searchJob?.cancel()
         _connections.value = Load.Loading
         searchJob = viewModelScope.launch {
-            val result = try {
-                Load.Ok(TransportApi.connections(from.id, to.id, date, time, isArrival))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Load.Err("Fehler: ${e.message ?: "unbekannt"}")
-            }
-            _connections.value = result
+            _connections.value = unlessCancelled<Load<List<Connection>>>(
+                { Load.Ok(TransportApi.connections(from.id, to.id, date, time, isArrival)) },
+            ) { e -> Load.Err("Fehler: ${e.message ?: "unbekannt"}") }
         }
+    }
+
+    /**
+     * A new tap on «Verbindungen suchen»: the search already started by an earlier
+     * tap is cancelled and «Laden …» shown at once, so its result cannot flash up
+     * while the new station lookup is still running.
+     */
+    fun beginConnectionSearch() {
+        searchJob?.cancel()
+        _connections.value = Load.Loading
+    }
+
+    /**
+     * A tapped suggestion changed a station: a running lookup or search is for the
+     * old station, so it is cancelled. A result already on screen stays.
+     */
+    fun abortConnectionSearch() {
+        searchJob?.cancel()
+        if (_connections.value == Load.Loading) _connections.value = Load.Idle
     }
 
     fun showConnectionError(message: String) {
@@ -259,14 +264,9 @@ class HomeScreenViewModel(
         boardJob?.cancel()
         _board.value = Load.Loading
         boardJob = viewModelScope.launch {
-            val result = try {
-                Load.Ok(TransportApi.stationboard(station))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Load.Err("Fehler: ${e.message ?: "unbekannt"}")
-            }
-            _board.value = result
+            _board.value = unlessCancelled<Load<Pair<String, List<Departure>>>>(
+                { Load.Ok(TransportApi.stationboard(station)) },
+            ) { e -> Load.Err("Fehler: ${e.message ?: "unbekannt"}") }
         }
     }
 
