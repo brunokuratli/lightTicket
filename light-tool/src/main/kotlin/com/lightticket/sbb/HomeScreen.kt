@@ -44,6 +44,7 @@ import com.thelightphone.sdk.checkPermission
 import com.thelightphone.sdk.rememberPermissionRequestLauncher
 import com.thelightphone.sdk.shared.LightServiceMethod
 import com.thelightphone.sdk.shared.asKotlinResult
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalFocusManager
@@ -146,6 +147,8 @@ private fun FahrplanScreen(vm: HomeScreenViewModel) {
     val result by vm.connections.collectAsState()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    // a second tap cancels the first one's station lookup, so it cannot start a stale search
+    var resolveJob by remember { mutableStateOf<Job?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StationField("Von", vm, fromText, { fromText = it }, from) { from = it }
@@ -160,7 +163,8 @@ private fun FahrplanScreen(vm: HomeScreenViewModel) {
         }
         PrimaryButton("Verbindungen suchen") {
             focus.clearFocus()
-            scope.launch {
+            resolveJob?.cancel()
+            resolveJob = scope.launch {
                 val f = from?.let { Result.success(it) } ?: vm.resolveStation("Von", fromText)
                 val t = to?.let { Result.success(it) } ?: vm.resolveStation("Nach", toText)
                 val fs = f.getOrNull()
@@ -205,6 +209,8 @@ private fun StationField(
             suggestions = emptyList()
         } else {
             delay(300) // wait until typing pauses
+            // a newer text cancels this effect; suggestStations then throws instead of
+            // returning an empty list, so old results never overwrite newer ones
             suggestions = vm.suggestStations(text)
         }
     }
@@ -258,7 +264,13 @@ private fun ConnectionCard(c: Connection) {
                 }
             }
             if (c.platform.isNotBlank()) {
-                Text("ab Gleis ${c.platform}", style = muted(), modifier = Modifier.padding(top = 4.dp))
+                // same rule as the details: live platform if known, a change is marked
+                Text(
+                    (if (c.platformChanged) "! ab Gleis " else "ab Gleis ") + c.platform,
+                    style = muted(),
+                    fontWeight = if (c.platformChanged) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
             FlowChips(c.legs.map { it.label })
             Text(
@@ -377,15 +389,21 @@ private fun AbfahrtenScreen(vm: HomeScreenViewModel) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
+    var resolveJob by remember { mutableStateOf<Job?>(null) }
+
     fun load(st: Station) { focus.clearFocus(); vm.loadBoard(st) }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StationField("Haltestelle", vm, text, { text = it }, station) { st ->
             station = st
-            if (st != null) load(st) // a tapped suggestion loads the board at once
+            if (st != null) {
+                resolveJob?.cancel() // a slower lookup from the button must not win
+                load(st) // a tapped suggestion loads the board at once
+            }
         }
         PrimaryButton("Abfahrten anzeigen") {
-            scope.launch {
+            resolveJob?.cancel()
+            resolveJob = scope.launch {
                 val st = station ?: vm.resolveStation("Haltestelle", text).getOrElse {
                     vm.showBoardError(it.message ?: "Haltestelle fehlt.")
                     return@launch

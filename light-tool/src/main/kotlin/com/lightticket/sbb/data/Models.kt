@@ -31,13 +31,14 @@ data class Connection(
     val departure: String,   // "HH:mm"
     val arrival: String,     // "HH:mm"
     val depDelay: Int,       // minutes, 0 if none
-    val platform: String,    // departure platform, may be empty
+    val platform: String,    // departure platform (live if known, else planned), may be empty
     val destination: String, // final station name
     val durationMin: Int,    // total minutes
     val transfers: Int,
     val legs: List<Leg>,
     val origin: String = "",     // first station name
     val sections: List<Section> = emptyList(),
+    val platformChanged: Boolean = false, // live platform differs from the planned one
 )
 
 /** A departure row on a station board. */
