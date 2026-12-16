@@ -17,6 +17,7 @@ import com.lightticket.sbb.ticket.SharedTickets
 import com.thelightphone.sdk.LightFileShare
 import com.thelightphone.sdk.LightMedia
 import com.thelightphone.sdk.LightViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,8 +72,8 @@ class HomeScreenViewModel(
     private val _tab = MutableStateFlow(Tab.FAHRPLAN)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
 
-    private val _connections = MutableStateFlow<Load<List<Connection>>>(Load.Idle)
-    val connections: StateFlow<Load<List<Connection>>> = _connections.asStateFlow()
+    private val fahrplan = SearchState<List<Connection>>(viewModelScope)
+    val connections: StateFlow<Load<List<Connection>>> = fahrplan.state
 
     private val _board = MutableStateFlow<Load<Pair<String, List<Departure>>>>(Load.Idle)
     val board: StateFlow<Load<Pair<String, List<Departure>>>> = _board.asStateFlow()
@@ -216,43 +217,29 @@ class HomeScreenViewModel(
         }
     }
 
-    private var searchJob: Job? = null
     private var boardJob: Job? = null
 
     /** Starts a connection search; a still running older search is cancelled first. */
-    fun searchConnections(from: Station, to: Station, date: String, time: String, isArrival: Boolean) {
-        searchJob?.cancel()
-        _connections.value = Load.Loading
-        searchJob = viewModelScope.launch {
-            _connections.value = unlessCancelled<Load<List<Connection>>>(
-                { Load.Ok(TransportApi.connections(from.id, to.id, date, time, isArrival)) },
-            ) { e -> Load.Err("Fehler: ${e.message ?: "unbekannt"}") }
+    fun searchConnections(from: Station, to: Station, date: String, time: String, isArrival: Boolean) =
+        fahrplan.search({ e -> "Fehler: ${e.message ?: "unbekannt"}" }) {
+            TransportApi.connections(from.id, to.id, date, time, isArrival)
         }
-    }
 
     /**
-     * A new tap on «Verbindungen suchen»: the search already started by an earlier
-     * tap is cancelled and «Laden …» shown at once, so its result cannot flash up
-     * while the new station lookup is still running.
+     * A new tap on «Verbindungen suchen»: «Laden …» at once (no older result can
+     * flash up), then [step] resolves the typed stations in the screen's scope
+     * [owner]. If the screen goes away meanwhile, «Laden …» is taken back.
      */
-    fun beginConnectionSearch() {
-        searchJob?.cancel()
-        _connections.value = Load.Loading
-    }
+    fun prepareConnectionSearch(owner: CoroutineScope, step: suspend () -> Unit): Job =
+        fahrplan.prepare(owner, step)
 
     /**
      * A tapped suggestion changed a station: a running lookup or search is for the
      * old station, so it is cancelled. A result already on screen stays.
      */
-    fun abortConnectionSearch() {
-        searchJob?.cancel()
-        if (_connections.value == Load.Loading) _connections.value = Load.Idle
-    }
+    fun abortConnectionSearch() = fahrplan.abort()
 
-    fun showConnectionError(message: String) {
-        searchJob?.cancel() // an older search must not replace the error
-        _connections.value = Load.Err(message)
-    }
+    fun showConnectionError(message: String) = fahrplan.showError(message)
 
     fun showBoardError(message: String) {
         boardJob?.cancel()

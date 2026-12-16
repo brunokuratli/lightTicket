@@ -172,15 +172,16 @@ private fun FahrplanScreen(vm: HomeScreenViewModel) {
         PrimaryButton("Verbindungen suchen") {
             focus.clearFocus()
             resolveJob?.cancel()
-            vm.beginConnectionSearch() // also stops a search the earlier tap already started
-            resolveJob = scope.launch {
+            // also stops a search the earlier tap already started; if this tab is left
+            // while the stations are resolved, the ViewModel takes «Laden …» back
+            resolveJob = vm.prepareConnectionSearch(scope) {
                 val f = from?.let { Result.success(it) } ?: vm.resolveStation("Von", fromText)
                 val t = to?.let { Result.success(it) } ?: vm.resolveStation("Nach", toText)
                 val fs = f.getOrNull()
                 val ts = t.getOrNull()
                 if (fs == null || ts == null) {
                     vm.showConnectionError((f.exceptionOrNull() ?: t.exceptionOrNull())?.message ?: "Ort fehlt.")
-                    return@launch
+                    return@prepareConnectionSearch
                 }
                 from = fs; fromText = fs.name
                 to = ts; toText = ts.name
