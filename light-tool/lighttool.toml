@@ -10,12 +10,15 @@
 [tool]
 id = "com.lightticket.sbb"
 label = "SBB Light"
-versionCode = 2
-versionName = "0.2.0"
-# INTERNET: Fahrplandaten von transport.opendata.ch.
+versionCode = 3
+versionName = "0.3.0"
+# INTERNET: Fahrplandaten von transport.opendata.ch und «Billett holen»: das
+# verschlüsselte Billett von perron.okura.ch/s abholen (schleuse/ in diesem Repo).
 # READ_MEDIA_IMAGES: Barcode-Bild eines Tickets aus dem Album übernehmen
 # (über lightContext.media; Tickets bleiben auf dem Gerät).
-permissions = ["android.permission.INTERNET", "android.permission.READ_MEDIA_IMAGES"]
+# CAMERA: den Abholschein scannen (LightQrCodeScanner des SDK). Es wird nur der
+# Code gelesen, kein Bild gespeichert.
+permissions = ["android.permission.INTERNET", "android.permission.READ_MEDIA_IMAGES", "android.permission.CAMERA"]
 # tool-manager-provider: Billett-PDF vom Computer im selben WLAN hochladen
 # (light-sdk docs/tool_manager), landet in files/shared/billette.
 capabilities = ["tool-manager-provider"]

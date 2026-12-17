@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Perron · Billett aufs Light Phone</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="marke">Perron</p>
+      <h1>Billett aufs Light Phone</h1>
+      <p class="lead">Wähle das Billett-PDF. Es wird hier im Browser verschlüsselt und liegt höchstens 48 Stunden bereit. Das Light Phone holt es mit einem Code ab. Ohne Konto.</p>
+    </header>
+
+    <section id="schritt-wahl" aria-labelledby="t-wahl">
+      <h2 id="t-wahl"><span class="nr">1</span> Billett wählen</h2>
+      <label class="ablage" id="ablage" for="datei">
+        <input type="file" id="datei" accept="application/pdf,.pdf">
+        <span id="ablage-text">Billett-PDF wählen oder hierher ziehen</span>
+      </label>
+      <p class="hinweis">Das Original-PDF aus der Kaufbestätigung oder aus «Meine Billette». Höchstens 5 MB.</p>
+
+      <form id="angaben" hidden novalidate>
+        <h2><span class="nr">2</span> Wann wird gereist?</h2>
+        <div class="reihe">
+          <label>Reisetag
+            <input type="date" id="von" required>
+          </label>
+          <label>Gültig bis <span class="leise">(wenn länger)</span>
+            <input type="date" id="bis">
+          </label>
+        </div>
+        <label>Strecke oder Titel
+          <input type="text" id="strecke" maxlength="80" placeholder="Zürich HB – Bern" autocomplete="off">
+        </label>
+        <label class="haken">
+          <input type="checkbox" id="eigen" required>
+          <span>Das Billett lautet auf die Person, die mit dem Light Phone reist.</span>
+        </label>
+        <button type="submit" id="los">Verschlüsseln und bereitlegen</button>
+      </form>
+      <p class="meldung" id="meldung" role="alert" hidden></p>
+    </section>
+
+    <section id="schritt-schein" hidden aria-labelledby="t-schein">
+      <h2 id="t-schein"><span class="nr">3</span> Mit dem Light Phone abholen</h2>
+      <p>Auf dem Light Phone: <strong>Tickets → Billett holen</strong>. Dann diesen Code scannen oder tippen.</p>
+      <div class="schein">
+        <div id="qr" role="img" aria-label="Abholschein als QR-Code"></div>
+        <p class="code" id="code"></p>
+      </div>
+      <p id="frist" class="hinweis"></p>
+      <p id="status" class="status" role="status">Wartet auf das Light Phone …</p>
+      <div class="knoepfe">
+        <button type="button" id="kopieren" class="zweit">Code kopieren</button>
+        <a id="sms" class="knopf zweit" href="#">Code per SMS schicken</a>
+        <button type="button" id="neu" class="zweit">Weiteres Billett</button>
+      </div>
+      <p class="hinweis">Der Code ist der Schlüssel. Gib ihn nur der Person, die reist. Er gilt einmal; danach ist das Billett vom Server gelöscht.</p>
+    </section>
+
+    <section id="fuer-light-phone" hidden>
+      <h2>Dieser Code ist für das Light Phone</h2>
+      <p>Öffne auf dem Light Phone <strong>Tickets → Billett holen</strong> und scanne den Code dort, oder tippe ihn ein:</p>
+      <p class="code" id="code-fremd"></p>
+    </section>
+
+    <footer>
+      <details>
+        <summary>Was passiert mit dem Billett?</summary>
+        <ul>
+          <li>Die Datei wird in diesem Browser verschlüsselt, bevor sie ihn verlässt. Der Server sieht nur Unlesbares und kennt weder Namen noch Strecke.</li>
+          <li>Den Schlüssel kennt nur, wer den Code hat. Er wird nie an den Server geschickt.</li>
+          <li>Sobald das Light Phone das Billett hat, wird es auf dem Server gelöscht, spätestens nach 48 Stunden.</li>
+          <li>Das Light Phone zeigt das Original-PDF. Am Billett selbst wird nichts verändert.</li>
+          <li>Im Zug zählt das Billett zusammen mit dem Ausweis, auf den es lautet.</li>
+        </ul>
+      </details>
+      <p class="leise">Perron ist ein unabhängiges Werkzeug von okura und gehört nicht zur SBB.</p>
+    </footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

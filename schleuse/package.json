@@ -1,0 +1,10 @@
+{
+  "name": "perron-schleuse",
+  "private": true,
+  "type": "module",
+  "description": "Billett-Schleuse von Perron (perron.okura.ch/s): Billett-PDF im Browser verschlüsseln, kurz zwischenlagern, vom Light Phone abholen. Cloudflare Worker, keine Laufzeit-Abhängigkeiten.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "node dev.js"
+  }
+}

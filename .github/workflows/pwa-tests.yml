@@ -8,12 +8,14 @@ on:
   pull_request:
     paths-ignore:
       - 'light-tool/**'
+      - 'schleuse/**'
       - 'docs/**'
       - '**.md'
   push:
     branches: [main]
     paths-ignore:
       - 'light-tool/**'
+      - 'schleuse/**'
       - 'docs/**'
       - '**.md'
   workflow_dispatch: {}

@@ -8,12 +8,6 @@ import com.lightticket.sbb.data.Ticket
 import com.lightticket.sbb.data.TicketStore
 import com.lightticket.sbb.data.TransportApi
 import com.lightticket.sbb.data.unlessCancelled
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import com.lightticket.sbb.ticket.FileKind
-import com.lightticket.sbb.ticket.PdfPages
-import com.lightticket.sbb.ticket.SharedTicket
-import com.lightticket.sbb.ticket.SharedTickets
 import com.thelightphone.sdk.LightFileShare
 import com.thelightphone.sdk.LightMedia
 import com.thelightphone.sdk.LightViewModel
@@ -32,22 +26,6 @@ import java.util.Locale
 
 enum class Tab { FAHRPLAN, ABFAHRTEN, TICKETS }
 
-/** A ticket from the Tool Manager folder, opened for showing. */
-sealed interface Shown {
-    val title: String
-    /** [token] tells two loads apart even if their titles are equal. */
-    data class Loading(override val title: String, val token: Long) : Shown
-    data class Failed(override val title: String, val message: String) : Shown
-    class Ready(
-        override val title: String,
-        val pages: List<ImageBitmap>,
-        val qr: ImageBitmap?,
-        val pageCount: Int,
-        /** true: [qr] is cut out of an image's own pixels (enlarge without smoothing). */
-        val qrIsCutOut: Boolean,
-    ) : Shown
-}
-
 /** Async result wrapper for the two timetable screens. */
 sealed interface Load<out T> {
     data object Idle : Load<Nothing>
@@ -57,7 +35,8 @@ sealed interface Load<out T> {
 }
 
 /**
- * Holds all UI state for the tool (three tabs). A light-sdk [LightViewModel];
+ * Holds the UI state for the tool (three tabs; the ticket part of the Tickets
+ * tab lives in [BillettModel]). A light-sdk [LightViewModel];
  * it gets the private files dir and the media access from the screen's
  * `lightContext` instead of an Android Context (not allowed in tools).
  */
@@ -90,94 +69,15 @@ class HomeScreenViewModel(
     val ticketError: StateFlow<String?> = _ticketError.asStateFlow()
     fun clearTicketError() { _ticketError.value = null }
 
-    /** Tickets uploaded with the Tool Manager into files/shared/billette. */
-    private val _shared = MutableStateFlow<List<SharedTicket>>(emptyList())
-    val shared: StateFlow<List<SharedTicket>> = _shared.asStateFlow()
-
-    private val _shown = MutableStateFlow<Shown?>(null)
-    val shown: StateFlow<Shown?> = _shown.asStateFlow()
+    /** The ticket part of the Tickets tab (pickup, tickets on the phone, control view). */
+    val billette = BillettModel(filesDir, fileShare, viewModelScope)
 
     init {
         refreshTickets()
-        // first value at once, then again after every Tool Manager upload/delete
-        viewModelScope.launch { ToolEntryPoint.updates.collect { refreshShared() } }
-    }
-
-    fun refreshShared() {
-        viewModelScope.launch {
-            _shared.value = withContext(Dispatchers.IO) {
-                try {
-                    SharedTickets.from(
-                        fileShare.list(ToolEntryPoint.TICKET_DIR)
-                            .map { Triple(it.name, it.isFile, it.lastModified.toEpochMilliseconds()) },
-                    )
-                } catch (_: Exception) {
-                    emptyList() // folder not created yet
-                }
-            }
-        }
-    }
-
-    private var showJob: Job? = null
-    private var showToken = 0L
-
-    fun openShared(t: SharedTicket) {
-        showJob?.cancel() // an older, slower load must not end up on screen
-        val loading = Shown.Loading(t.title, ++showToken)
-        _shown.value = loading
-        showJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    loadShared(t)
-                } catch (e: OutOfMemoryError) {
-                    Shown.Failed(t.title, "Das Billett ist zu gross zum Anzeigen.")
-                } catch (e: Exception) {
-                    Shown.Failed(t.title, "Billett nicht lesbar (${e.message ?: "unbekannter Fehler"}).")
-                }
-            }
-            // only if the user has not closed or switched meanwhile
-            if (_shown.value == loading) _shown.value = result
-        }
-    }
-
-    private fun loadShared(t: SharedTicket): Shown {
-        val path = "${ToolEntryPoint.TICKET_DIR}/${t.name}"
-        return when (t.kind) {
-            FileKind.PDF -> {
-                // PdfRenderer needs a seekable file; copy into private storage first
-                // (own file per load, so two loads never share one)
-                val tmp = File.createTempFile("show", ".pdf", File(filesDir, "render").apply { mkdirs() })
-                try {
-                    fileShare.readStream(path) { input -> tmp.outputStream().use { input.copyTo(it) } }
-                        ?: return Shown.Failed(t.title, "Datei nicht mehr vorhanden.")
-                    val r = PdfPages.render(tmp)
-                    if (r.pages.isEmpty()) return Shown.Failed(t.title, "PDF ohne Seiten.")
-                    Shown.Ready(t.title, r.pages.map { it.asImageBitmap() }, r.qr?.asImageBitmap(), r.pageCount, qrIsCutOut = false)
-                } finally {
-                    tmp.delete()
-                }
-            }
-            FileKind.IMAGE -> {
-                val bmp = PdfPages.decodeImage { read -> fileShare.readStream(path, read) }
-                    ?: return Shown.Failed(t.title, "Bild nicht lesbar.")
-                val qr = PdfPages.imageQr(bmp)
-                Shown.Ready(t.title, listOf(bmp.asImageBitmap()), qr?.asImageBitmap(), 1, qrIsCutOut = true)
-            }
-        }
-    }
-
-    fun closeShown() {
-        showJob?.cancel()
-        _shown.value = null
-    }
-
-    fun deleteShared(t: SharedTicket) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                try { fileShare.delete("${ToolEntryPoint.TICKET_DIR}/${t.name}") } catch (_: Exception) { false }
-            }
-            refreshShared()
-        }
+        // a ticket valid today: open on the Tickets tab, it is what the user came for
+        billette.lade { regal -> if (regal.heute.isNotEmpty()) _tab.value = Tab.TICKETS }
+        // again after every Tool Manager upload/delete (the first value arrives at once)
+        viewModelScope.launch { ToolEntryPoint.updates.collect { billette.lade() } }
     }
 
     fun selectTab(t: Tab) { _tab.value = t }

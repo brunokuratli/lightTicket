@@ -17,7 +17,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -33,8 +32,6 @@ import com.lightticket.sbb.data.Section
 import com.lightticket.sbb.data.Station
 import com.lightticket.sbb.data.Stop
 import com.lightticket.sbb.data.Ticket
-import com.lightticket.sbb.ticket.FileKind
-import com.lightticket.sbb.ticket.SharedTicket
 import com.lightticket.sbb.ui.SbbLightTheme
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightMedia
@@ -51,8 +48,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 
 /**
  * Boot screen of the tool. The light-sdk finds it via @InitialScreen (KSP) and
- * renders [Content]. Three tabs — Fahrplan, Abfahrten, Tickets — plus a
- * fullscreen ticket viewer for showing a barcode.
+ * renders [Content]. Three tabs — Fahrplan, Abfahrten, Tickets — plus the
+ * full-screen layers of the ticket part (see BillettScreen.kt).
  */
 @InitialScreen
 class HomeScreen(sealedActivity: SealedLightActivity) :
@@ -104,8 +101,7 @@ private fun SbbLightApp(vm: HomeScreenViewModel) {
         }
 
         viewing?.let { TicketViewer(it) { viewing = null } }
-        val shown by vm.shown.collectAsState()
-        shown?.let { SharedTicketViewer(it, vm::closeShown) }
+        BillettEbenen(vm.billette)
     }
 }
 
@@ -450,16 +446,26 @@ private fun DepartureRow(d: Departure) {
 }
 
 /* ------------------------- Tickets ------------------------- */
+/**
+ * The Tickets tab: the tickets on the phone with «Billett holen» on top
+ * ([BillettBereich]), below it the older way of keeping a picture of the
+ * barcode from the album.
+ */
 @Composable
 private fun TicketsScreen(vm: HomeScreenViewModel, onShow: (Ticket) -> Unit) {
     val tickets by vm.tickets.collectAsState()
     val ticketError by vm.ticketError.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        BillettBereich(vm.billette)
+
+        Text("Barcode-Bilder aus dem Album", fontWeight = FontWeight.Bold)
         Text(
-            "Tickets bleiben nur auf diesem Gerät. Füge den Barcode deines gekauften " +
-                "SBB-Tickets als Bild hinzu und zeige ihn dem Kontrollpersonal.",
+            "Wenn du statt des PDF nur ein Bild des Codes hast. Es bleibt auf diesem Gerät.",
             style = muted(),
         )
         ticketError?.let { msg ->
@@ -468,16 +474,12 @@ private fun TicketsScreen(vm: HomeScreenViewModel, onShow: (Ticket) -> Unit) {
                 OutlinedButton(onClick = vm::clearTicketError) { Text("OK") }
             }
         }
-        SharedTicketsSection(vm)
-        Text("Barcode-Bilder aus dem Album", fontWeight = FontWeight.Bold)
-        PrimaryButton("Ticket hinzufügen") { showAdd = true }
-        if (tickets.isEmpty()) {
-            Text("Noch keine Tickets gespeichert.", style = muted())
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(tickets) { TicketCard(it, onShow) { vm.deleteTicket(it.id) } }
-            }
-        }
+        OutlinedButton(
+            onClick = { showAdd = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(4.dp),
+        ) { Text("Bild hinzufügen") }
+        tickets.forEach { t -> TicketCard(t, onShow) { vm.deleteTicket(t.id) } }
     }
 
     if (showAdd) {
@@ -488,46 +490,6 @@ private fun TicketsScreen(vm: HomeScreenViewModel, onShow: (Ticket) -> Unit) {
                 vm.addTicket(title, from, to, note, image)
                 showAdd = false
             },
-        )
-    }
-}
-
-/** Original ticket files uploaded from a computer with the Tool Manager. */
-@Composable
-private fun SharedTicketsSection(vm: HomeScreenViewModel) {
-    val shared by vm.shared.collectAsState()
-    var confirmDelete by remember { mutableStateOf<SharedTicket?>(null) }
-    LaunchedEffect(Unit) { vm.refreshShared() }
-
-    Text("Billett-PDF vom Computer", fontWeight = FontWeight.Bold)
-    if (shared.isEmpty()) {
-        Text(
-            "Am Computer im selben WLAN den Tool Manager öffnen, «SBB Light» → «Billette» wählen " +
-                "und das Billett-PDF hochladen. Es erscheint dann hier.",
-            style = muted(),
-        )
-    }
-    shared.forEach { s ->
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(s.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(if (s.kind == FileKind.PDF) "PDF" else "Bild", style = muted())
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PrimaryButton("Zeigen", small = true) { vm.openShared(s) }
-                    OutlinedButton(onClick = { confirmDelete = s }) { Text("Löschen") }
-                }
-            }
-        }
-    }
-    confirmDelete?.let { s ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            confirmButton = { Button(onClick = { vm.deleteShared(s); confirmDelete = null }) { Text("Löschen") } },
-            dismissButton = { OutlinedButton(onClick = { confirmDelete = null }) { Text("Abbrechen") } },
-            title = { Text("Billett löschen?") },
-            text = { Text("«${s.title}» wird vom Telefon gelöscht.") },
         )
     }
 }
@@ -668,78 +630,6 @@ private fun TicketViewer(t: Ticket, onClose: () -> Unit) {
     }
 }
 
-/**
- * Fullscreen view of an uploaded ticket: «QR gross» shows the cut-out of the
- * original pixels (scaled without smoothing), «Ganze Seite» the rendered pages.
- */
-@Composable
-private fun SharedTicketViewer(shown: Shown, onClose: () -> Unit) {
-    val black = androidx.compose.ui.graphics.Color.Black
-    val ready = shown as? Shown.Ready
-    var qrMode by remember(shown) { mutableStateOf(ready?.qr != null) }
-    Surface(color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.fillMaxSize().keepScreenOn()) {
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(shown.title, Modifier.weight(1f), color = black, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                OutlinedButton(onClick = onClose) { Text("Schliessen", color = black) }
-            }
-            when (shown) {
-                is Shown.Loading -> Text("Billett wird geladen…", color = black)
-                is Shown.Failed -> Text(shown.message, color = black)
-                is Shown.Ready -> {
-                    if (shown.qr != null) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ModeButton("QR gross", qrMode, Modifier.weight(1f)) { qrMode = true }
-                            ModeButton("Ganze Seite", !qrMode, Modifier.weight(1f)) { qrMode = false }
-                        }
-                    }
-                    Text("Bildschirm hell stellen. Ausweis bereithalten.", color = androidx.compose.ui.graphics.Color(0xFF333333))
-                    if (qrMode && shown.qr != null) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Image(
-                                shown.qr,
-                                contentDescription = "QR-Code des Billetts",
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                contentScale = ContentScale.Fit,
-                                // image: enlarge its own pixels without smoothing;
-                                // PDF: already rendered at screen size from the PDF
-                                filterQuality = if (shown.qrIsCutOut) FilterQuality.None else FilterQuality.Low,
-                            )
-                        }
-                    } else {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            shown.pages.forEachIndexed { i, page ->
-                                Image(
-                                    page,
-                                    contentDescription = "Billett, Seite ${i + 1}",
-                                    modifier = Modifier.fillMaxWidth().border(1.dp, black),
-                                    contentScale = ContentScale.FillWidth,
-                                )
-                            }
-                            if (shown.pageCount > shown.pages.size) {
-                                Text("Gezeigt: ${shown.pages.size} von ${shown.pageCount} Seiten.", color = black)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModeButton(text: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val black = androidx.compose.ui.graphics.Color.Black
-    val white = androidx.compose.ui.graphics.Color.White
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (active) black else white, contentColor = if (active) white else black),
-        border = androidx.compose.foundation.BorderStroke(2.dp, black),
-    ) { Text(text, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) }
-}
-
 /* ------------------------- shared bits ------------------------- */
 @Composable
 private fun BarcodeThumb(path: String, size: Int) {
@@ -765,7 +655,7 @@ private fun BarcodeThumb(bitmap: ImageBitmap?, size: Int) {
 }
 
 @Composable
-private fun Field(label: String, value: String, onChange: (String) -> Unit) {
+internal fun Field(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -777,7 +667,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun PrimaryButton(text: String, small: Boolean = false, onClick: () -> Unit) {
+internal fun PrimaryButton(text: String, small: Boolean = false, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         shape = RoundedCornerShape(4.dp),
@@ -786,7 +676,7 @@ private fun PrimaryButton(text: String, small: Boolean = false, onClick: () -> U
 }
 
 @Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) {
+internal fun Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)).padding(12.dp),
         content = content,
@@ -823,7 +713,7 @@ private fun <T> LoadContent(state: Load<T>, empty: String, content: @Composable 
 }
 
 @Composable
-private fun muted() = LocalTextStyleColorMuted()
+internal fun muted() = LocalTextStyleColorMuted()
 
 /* Small helpers to keep the code above readable. */
 @Composable

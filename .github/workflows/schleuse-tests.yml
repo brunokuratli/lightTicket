@@ -1,0 +1,41 @@
+name: Schleuse tests
+
+# Tests der Billett-Schleuse (schleuse/): Abholcode, Verschlüsselung,
+# Zwischenlager und der Ablauf der Seite im Browser bis zum Abholen.
+# Ohne Netz nach aussen und ohne Secrets. Der Prüfvektor liegt bei den Tests
+# des Light-Tools, darum läuft der Job auch, wenn sich dieser ändert.
+
+on:
+  pull_request:
+    paths:
+      - 'schleuse/**'
+      - 'light-tool/src/test/resources/schleuse-vektor.txt'
+      - '.github/workflows/schleuse-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'schleuse/**'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Unit-Tests (Code, Paket, Zwischenlager)
+        working-directory: schleuse
+        run: npm test
+      # Playwright kommt aus dem package.json im Repo-Stamm (wie bei den PWA-Tests).
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Ablauf im Browser
+        working-directory: schleuse
+        run: node --test test/seite.e2e.js
