@@ -7,6 +7,7 @@ import com.lightticket.sbb.data.Station
 import com.lightticket.sbb.data.Ticket
 import com.lightticket.sbb.data.TicketStore
 import com.lightticket.sbb.data.TransportApi
+import com.lightticket.sbb.data.unlessCancelled
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.lightticket.sbb.ticket.FileKind
@@ -16,8 +17,8 @@ import com.lightticket.sbb.ticket.SharedTickets
 import com.thelightphone.sdk.LightFileShare
 import com.thelightphone.sdk.LightMedia
 import com.thelightphone.sdk.LightViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,8 +72,8 @@ class HomeScreenViewModel(
     private val _tab = MutableStateFlow(Tab.FAHRPLAN)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
 
-    private val _connections = MutableStateFlow<Load<List<Connection>>>(Load.Idle)
-    val connections: StateFlow<Load<List<Connection>>> = _connections.asStateFlow()
+    private val fahrplan = SearchState<List<Connection>>(viewModelScope)
+    val connections: StateFlow<Load<List<Connection>>> = fahrplan.state
 
     private val _board = MutableStateFlow<Load<Pair<String, List<Departure>>>>(Load.Idle)
     val board: StateFlow<Load<Pair<String, List<Departure>>>> = _board.asStateFlow()
@@ -190,13 +191,7 @@ class HomeScreenViewModel(
      * cancelled lookup must not overwrite newer suggestions.
      */
     suspend fun suggestStations(query: String): List<Station> =
-        try {
-            TransportApi.locations(query)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
-        }
+        unlessCancelled({ TransportApi.locations(query) }) { emptyList() }
 
     /**
      * Turns a typed text into a station when the user did not tap a suggestion:
@@ -206,11 +201,8 @@ class HomeScreenViewModel(
     suspend fun resolveStation(label: String, text: String): Result<Station> {
         val q = text.trim()
         if (q.isEmpty()) return Result.failure(IllegalArgumentException("«$label» fehlt."))
-        val hits = try {
-            TransportApi.locations(q)
-        } catch (e: CancellationException) {
-            throw e // cancelled, not offline: no error text
-        } catch (e: Exception) {
+        // cancelled, not offline: rethrown, no error text
+        val hits = unlessCancelled({ TransportApi.locations(q) }) { e ->
             return Result.failure(IllegalStateException("Keine Verbindung zum Fahrplan (${e.message ?: "Fehler"})."))
         }
         val exact = hits.firstOrNull { it.name.equals(q, ignoreCase = true) }
@@ -225,29 +217,29 @@ class HomeScreenViewModel(
         }
     }
 
-    private var searchJob: Job? = null
     private var boardJob: Job? = null
 
     /** Starts a connection search; a still running older search is cancelled first. */
-    fun searchConnections(from: Station, to: Station, date: String, time: String, isArrival: Boolean) {
-        searchJob?.cancel()
-        _connections.value = Load.Loading
-        searchJob = viewModelScope.launch {
-            val result = try {
-                Load.Ok(TransportApi.connections(from.id, to.id, date, time, isArrival))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Load.Err("Fehler: ${e.message ?: "unbekannt"}")
-            }
-            _connections.value = result
+    fun searchConnections(from: Station, to: Station, date: String, time: String, isArrival: Boolean) =
+        fahrplan.search({ e -> "Fehler: ${e.message ?: "unbekannt"}" }) {
+            TransportApi.connections(from.id, to.id, date, time, isArrival)
         }
-    }
 
-    fun showConnectionError(message: String) {
-        searchJob?.cancel() // an older search must not replace the error
-        _connections.value = Load.Err(message)
-    }
+    /**
+     * A new tap on «Verbindungen suchen»: «Laden …» at once (no older result can
+     * flash up), then [step] resolves the typed stations in the screen's scope
+     * [owner]. If the screen goes away meanwhile, «Laden …» is taken back.
+     */
+    fun prepareConnectionSearch(owner: CoroutineScope, step: suspend () -> Unit): Job =
+        fahrplan.prepare(owner, step)
+
+    /**
+     * A tapped suggestion changed a station: a running lookup or search is for the
+     * old station, so it is cancelled. A result already on screen stays.
+     */
+    fun abortConnectionSearch() = fahrplan.abort()
+
+    fun showConnectionError(message: String) = fahrplan.showError(message)
 
     fun showBoardError(message: String) {
         boardJob?.cancel()
@@ -259,14 +251,9 @@ class HomeScreenViewModel(
         boardJob?.cancel()
         _board.value = Load.Loading
         boardJob = viewModelScope.launch {
-            val result = try {
-                Load.Ok(TransportApi.stationboard(station))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Load.Err("Fehler: ${e.message ?: "unbekannt"}")
-            }
-            _board.value = result
+            _board.value = unlessCancelled<Load<Pair<String, List<Departure>>>>(
+                { Load.Ok(TransportApi.stationboard(station)) },
+            ) { e -> Load.Err("Fehler: ${e.message ?: "unbekannt"}") }
         }
     }
 

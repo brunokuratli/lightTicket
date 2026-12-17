@@ -151,8 +151,16 @@ private fun FahrplanScreen(vm: HomeScreenViewModel) {
     var resolveJob by remember { mutableStateOf<Job?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StationField("Von", vm, fromText, { fromText = it }, from) { from = it }
-        StationField("Nach", vm, toText, { toText = it }, to) { to = it }
+        // a tapped suggestion cancels a running lookup from the button (as in Abfahrten):
+        // it would otherwise overwrite the tapped station with the typed text's match
+        fun picked(st: Station?) {
+            if (st != null) {
+                resolveJob?.cancel()
+                vm.abortConnectionSearch()
+            }
+        }
+        StationField("Von", vm, fromText, { fromText = it }, from) { from = it; picked(it) }
+        StationField("Nach", vm, toText, { toText = it }, to) { to = it; picked(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f)) { Field("Datum", date) { date = it } }
             Box(Modifier.weight(1f)) { Field("Zeit", time) { time = it } }
@@ -164,14 +172,16 @@ private fun FahrplanScreen(vm: HomeScreenViewModel) {
         PrimaryButton("Verbindungen suchen") {
             focus.clearFocus()
             resolveJob?.cancel()
-            resolveJob = scope.launch {
+            // also stops a search the earlier tap already started; if this tab is left
+            // while the stations are resolved, the ViewModel takes «Laden …» back
+            resolveJob = vm.prepareConnectionSearch(scope) {
                 val f = from?.let { Result.success(it) } ?: vm.resolveStation("Von", fromText)
                 val t = to?.let { Result.success(it) } ?: vm.resolveStation("Nach", toText)
                 val fs = f.getOrNull()
                 val ts = t.getOrNull()
                 if (fs == null || ts == null) {
                     vm.showConnectionError((f.exceptionOrNull() ?: t.exceptionOrNull())?.message ?: "Ort fehlt.")
-                    return@launch
+                    return@prepareConnectionSearch
                 }
                 from = fs; fromText = fs.name
                 to = ts; toText = ts.name

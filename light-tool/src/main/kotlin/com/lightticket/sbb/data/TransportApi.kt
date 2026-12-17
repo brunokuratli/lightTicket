@@ -116,16 +116,15 @@ object TransportApi {
 
     /** A checkpoint ("departure", "arrival" or a passList entry) as a [Stop]. */
     private fun stop(cp: JSONObject?, timeKey: String): Stop {
-        val planned = str(cp, "platform")
-        val live = str(cp?.optJSONObject("prognosis"), "platform")
+        val (platform, changed) = Platforms.of(str(cp, "platform"), str(cp?.optJSONObject("prognosis"), "platform"))
         val name = str(cp?.optJSONObject("station"), "name").ifBlank { str(cp?.optJSONObject("location"), "name") }
         val time = str(cp, timeKey).ifBlank { str(cp, if (timeKey == "departure") "arrival" else "departure") }
         return Stop(
             name = name,
             time = fmtTime(time),
             delay = if (cp == null || cp.isNull("delay")) 0 else cp.optInt("delay", 0),
-            platform = live.ifBlank { planned },
-            platformChanged = live.isNotBlank() && planned.isNotBlank() && live != planned,
+            platform = platform,
+            platformChanged = changed,
         )
     }
 
