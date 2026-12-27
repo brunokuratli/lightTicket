@@ -1,0 +1,28 @@
+# Prüfer zu den Coderegeln in CLAUDE.md.
+# Sperrklinke: Dateigrössen und kopierter Code werden nicht schlechter als am
+# Tag der Einführung. Grenzwerte in scripts/size-baseline.json und .jscpd.json
+# werden nur gesenkt, nie erhöht.
+name: Qualität
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  qualitaet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests der Prüfer
+        run: node --test scripts/test/*.test.mjs
+      - name: Dateigrössen (Budget und Ausnahmeliste)
+        run: node scripts/check-size.mjs
+      - name: Kopierter Code (jscpd)
+        run: npx --yes jscpd@4.0.5 --config .jscpd.json .

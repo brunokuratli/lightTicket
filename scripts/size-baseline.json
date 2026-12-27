@@ -1,0 +1,20 @@
+{
+  "budgets": [
+    {
+      "muster": "\\.(js|mjs|html|css|kt|kts|sh)$",
+      "zeilen": 600
+    }
+  ],
+  "ignorieren": [
+    "(^|/)vendor/",
+    "(^|/)tests?/",
+    "\\.(spec|test)\\."
+  ],
+  "baseline": {
+    "app.js": 810,
+    "light-tool/src/main/kotlin/com/lightticket/sbb/HomeScreen.kt": 841
+  },
+  "grosseDateien": {
+    "vendor/pdfjs/pdf.worker.min.js": 1417586
+  }
+}
