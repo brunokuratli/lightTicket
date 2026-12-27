@@ -1,0 +1,12 @@
+{
+  "minLines": 10,
+  "threshold": 0,
+  "maxLines": 10000,
+  "maxSize": "2mb",
+  "reporters": ["console"],
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**", "**/vendor/**", "**/tests/**", "**/test/**", "**/*.test.*", "**/*.spec.*",
+    "docs/**", "**/*.md", "**/*.json"
+  ]
+}
