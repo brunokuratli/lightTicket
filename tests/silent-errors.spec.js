@@ -135,17 +135,23 @@ test.describe('PDF mit mehreren Codes oder vielen Seiten', () => {
     const page = await browser.newPage();
     for (const [name, html] of [
       ['gruppe.pdf', sheet(img + '<div style="height:80mm"></div>' + img) + sheet(img)],
+      ['vier.pdf', sheet([1, 2, 3, 4].map(() => `<div>${img}</div>`).join('<div style="height:8mm"></div>'))],
+      ['zwei-seiten.pdf', sheet(img) + sheet(img + '<div style="height:20mm"></div>' + img)],
       ['lang.pdf', [1, 2, 3, 4, 5, 6].map((n) => sheet(n === 1 ? img : `Seite ${n}`)).join('')],
     ]) {
       await page.setContent(`<body style="margin:0">${html}</body>`, { waitUntil: 'load' });
       await page.pdf({ path: file(name), format: 'A4', printBackground: true });
+      if (name === 'vier.pdf') await page.screenshot({ path: file('vier.png'), fullPage: true });
     }
     await browser.close();
   });
 
-  for (const [name, text] of [
-    ['gruppe.pdf', /3 QR-Codes.*Ganze Seite/],
-    ['lang.pdf', /ersten 4 von [67] Seiten.*Original-PDF/],
+  for (const [name, text, mode] of [
+    ['gruppe.pdf', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
+    ['vier.pdf', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
+    ['vier.png', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
+    ['zwei-seiten.pdf', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
+    ['lang.pdf', /alle Seiten stehen unter «Ganze Seite».*ersten 4 von [67] Seiten.*PDF-Datei/, 'QR gross'],
   ]) {
     test(`${name}: Import und Ansicht sagen, was nicht zu sehen ist`, async ({ page }) => {
       await openTicketDialog(page, file(name));
@@ -153,6 +159,7 @@ test.describe('PDF mit mehreren Codes oder vielen Seiten', () => {
       await page.getByRole('button', { name: 'Speichern' }).click();
       await page.getByRole('button', { name: 'Zeigen' }).click();
       await expect(page.locator('#viewer-hint')).toContainText(text);
+      await expect(page.getByRole('tab', { name: mode })).toHaveAttribute('aria-selected', 'true');
     });
   }
 

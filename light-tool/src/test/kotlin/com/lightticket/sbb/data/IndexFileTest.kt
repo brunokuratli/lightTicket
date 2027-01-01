@@ -58,4 +58,24 @@ class IndexFileTest {
         assertFalse(index.isNew)
         assertNull(index.read(::parse))
     }
+
+    @Test
+    fun onlyTheBackupIsBroughtUpToDate() {
+        index.write("[a]")
+        index.write("[a,b]")
+        assertEquals("[a,b]", index.read(::parse) { "$it+" })
+        file.writeText("[a,")
+        assertEquals("[a]+", index.read(::parse) { "$it+" })
+    }
+
+    @Test
+    fun aDamagedFileNeverReplacesTheGoodBackup() {
+        index.write("[a]")
+        index.write("[a,b]")
+        file.writeText("[a,")
+        index.read(::parse)
+        index.write("[a,c]")
+        file.writeText("") // damaged again before another change
+        assertEquals("[a]", index.read(::parse))
+    }
 }

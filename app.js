@@ -552,7 +552,7 @@ const statusEl = $('#t-status');
 const saveBtn = $('#t-save');
 
 /* What the selected file turned into; filled by the change handler. */
-let pending = null;   // { kind, image?, pdf?, fileName, pages?, qr?, pageCount? }
+let pending = null;   // { kind, image?, pdf?, fileName, pages?, qr?, several?, pageCount? }
 let pendingJob = 0;   // guards against a slow import finishing after a newer one
 
 function newId() {
@@ -583,9 +583,9 @@ $('#t-file').addEventListener('change', async (e) => {
   pending = null;
   preview.hidden = true;
   if (!file) { setStatus(''); return; }
-  if (!$('#t-title').value.trim()) $('#t-title').value = TicketRender.titleFromFile(file.name);
   saveBtn.disabled = true;
   try {
+    if (!$('#t-title').value.trim()) $('#t-title').value = TicketRender.titleFromFile(file.name);
     if (TicketRender.isPdf(file)) {
       setStatus('PDF wird gelesen …');
       const pdf = await TicketRender.readFile(file, 'buffer');
@@ -600,9 +600,9 @@ $('#t-file').addEventListener('change', async (e) => {
       const image = await TicketRender.readFile(file, 'dataurl');
       const out = await TicketRender.fromImage(image).catch(() => ({ qr: null }));
       if (job !== pendingJob) return;
-      pending = { kind: 'image', image, fileName: file.name, qr: out.qr };
+      pending = { kind: 'image', image, fileName: file.name, ...out };
       preview.src = image;
-      setStatus(out.qr ? 'Bild gelesen, QR-Code gefunden.' : 'Bild gelesen.');
+      setStatus(`Bild gelesen${out.qr ? ', QR-Code gefunden' : ''}. ${TicketRender.unseen(out)}`.trim());
     }
     preview.hidden = false;
   } catch (err) {
@@ -631,13 +631,14 @@ ticketForm.addEventListener('submit', async (e) => {
     ...pending,
   };
   saveBtn.disabled = true; // no second copy from a double tap
+  const job = pendingJob;
   try {
     await dbPut(ticket);
-    dialog.close();
+    if (job === pendingJob) dialog.close(); // not one opened meanwhile
   } catch (_) {
     alert('Das Ticket ist noch nicht gespeichert. Ist der Speicher des Geräts voll? Bitte Platz schaffen und nochmals speichern.');
   }
-  saveBtn.disabled = false;
+  if (job === pendingJob) saveBtn.disabled = false;
   renderTickets();
 });
 
@@ -730,8 +731,7 @@ function openViewer(t) {
   $('#viewer-meta').textContent = [dates, t.note].filter(Boolean).join(' · ');
   viewerModes.hidden = !t.qr;
   const hint = $('#viewer-hint');
-  // `unseen` may be missing when the cache still holds an older ticket-render.js
-  hint.replaceChildren(TicketRender.unseen ? TicketRender.unseen(t) : '');
+  hint.replaceChildren(TicketRender.unseen ? TicketRender.unseen(t) : ''); // missing in an older cached file
   // A home-screen app on iOS opens target=_blank links outside the app, where
   // the blob URL does not exist; there «Ganze Seite» covers the same need.
   const standalone = navigator.standalone === true ||
@@ -744,7 +744,7 @@ function openViewer(t) {
   } else {
     hint.append('Bildschirm hell stellen. Ausweis bereithalten.');
   }
-  setViewerMode(t.qr ? 'qr' : 'page');
+  setViewerMode(t.qr && !t.several ? 'qr' : 'page');
   viewer.hidden = false;
   viewer.scrollTop = 0;
   // Try to keep the screen awake so the code stays visible for scanning.

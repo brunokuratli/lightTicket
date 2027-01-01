@@ -30,7 +30,7 @@ class TicketStore(filesDir: File) {
     suspend fun all(): List<Ticket> = withContext(Dispatchers.IO) { read() }
 
     private fun read(): List<Ticket> =
-        if (index.isNew) emptyList() else index.read(::parse) ?: fromImages()
+        if (index.isNew) emptyList() else index.read(::parse, ::withImages) ?: fromImages()
 
     /**
      * The index is lost: every ticket image still there becomes a ticket again.
@@ -49,6 +49,14 @@ class TicketStore(filesDir: File) {
                 created = id.removePrefix(ID_PREFIX).toLongOrNull() ?: f.lastModified(),
             )
         }.sortedByDescending { it.created }
+
+    /** The list from the backup, one change behind: with the ticket added since, without the deleted one. */
+    private fun withImages(known: List<Ticket>): List<Ticket> {
+        val images = fromImages()
+        val ids = known.map { it.id }.toSet()
+        return (known.filter { t -> images.any { it.id == t.id } } + images.filter { it.id !in ids })
+            .sortedByDescending { it.created }
+    }
 
     private fun parse(text: String): List<Ticket> {
         val arr = JSONArray(text)
@@ -77,6 +85,7 @@ class TicketStore(filesDir: File) {
         note: String,
         image: InputStream,
     ): Ticket = withContext(Dispatchers.IO) { lock.withLock {
+        val known = read() // before the image is there: a lost list is rebuilt from the images
         val id = ID_PREFIX + System.currentTimeMillis()
         val imageFile = File(dir, id + IMAGE_SUFFIX)
         try {
@@ -96,7 +105,7 @@ class TicketStore(filesDir: File) {
             created = System.currentTimeMillis(),
         )
         try {
-            write(read().toMutableList().apply { add(0, ticket) })
+            write(listOf(ticket) + known)
         } catch (e: Exception) {
             imageFile.delete()
             throw e
