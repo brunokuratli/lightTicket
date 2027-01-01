@@ -554,23 +554,6 @@ function setStatus(text) {
   statusEl.hidden = !text;
 }
 
-function readFile(file, as) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error || new Error('Datei nicht lesbar'));
-    if (as === 'buffer') r.readAsArrayBuffer(file); else r.readAsDataURL(file);
-  });
-}
-
-function isPdf(file) {
-  return file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
-}
-
-function titleFromFile(name) {
-  return (name || '').replace(/\.(pdf|png|jpe?g|heic|webp|gif)$/i, '').replace(/[_]+/g, ' ').trim();
-}
-
 $('#add-ticket').addEventListener('click', () => {
   ticketForm.reset();
   pending = null;
@@ -590,12 +573,12 @@ $('#t-file').addEventListener('change', async (e) => {
   pending = null;
   preview.hidden = true;
   if (!file) { setStatus(''); return; }
-  if (!$('#t-title').value.trim()) $('#t-title').value = titleFromFile(file.name);
+  if (!$('#t-title').value.trim()) $('#t-title').value = TicketRender.titleFromFile(file.name);
   saveBtn.disabled = true;
   try {
-    if (isPdf(file)) {
+    if (TicketRender.isPdf(file)) {
       setStatus('PDF wird gelesen …');
-      const pdf = await readFile(file, 'buffer');
+      const pdf = await TicketRender.readFile(file, 'buffer');
       const out = await TicketRender.fromPdf(pdf, (s) => job === pendingJob && setStatus(`PDF wird gelesen … ${s}`));
       if (job !== pendingJob) return;
       if (!out.pages.length) throw new Error('PDF ohne Seiten');
@@ -608,7 +591,7 @@ $('#t-file').addEventListener('change', async (e) => {
         : `PDF gelesen (${pagesText}). Kein QR-Code erkannt: beim Vorzeigen wird die ganze Seite gezeigt.`);
     } else {
       setStatus('Bild wird gelesen …');
-      const image = await readFile(file, 'dataurl');
+      const image = await TicketRender.readFile(file, 'dataurl');
       const out = await TicketRender.fromImage(image).catch(() => ({ qr: null }));
       if (job !== pendingJob) return;
       pending = { kind: 'image', image, fileName: file.name, qr: out.qr };

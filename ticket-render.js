@@ -139,6 +139,23 @@
     }
   }
 
+  function readFile(file, as) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error || new Error('Datei nicht lesbar'));
+      if (as === 'buffer') r.readAsArrayBuffer(file); else r.readAsDataURL(file);
+    });
+  }
+
+  function isPdf(file) {
+    return file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  }
+
+  function titleFromFile(name) {
+    return (name || '').replace(/\.(pdf|png|jpe?g|heic|webp|gif)$/i, '').replace(/[_]+/g, ' ').trim();
+  }
+
   function loadImage(dataUrl) {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -159,5 +176,5 @@
     return { qr: useful ? crop(c, r) : null };
   }
 
-  window.TicketRender = { fromPdf, fromImage, loadPdfjs, loadJsqr };
+  window.TicketRender = { readFile, isPdf, titleFromFile, fromPdf, fromImage, loadPdfjs, loadJsqr };
 })();
