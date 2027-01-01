@@ -11,7 +11,7 @@
     "\\.(spec|test)\\."
   ],
   "baseline": {
-    "app.js": 810,
+    "app.js": 806,
     "light-tool/src/main/kotlin/com/lightticket/sbb/HomeScreen.kt": 841
   },
   "grosseDateien": {
