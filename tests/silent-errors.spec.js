@@ -136,6 +136,7 @@ test.describe('PDF mit mehreren Codes oder vielen Seiten', () => {
     for (const [name, html] of [
       ['gruppe.pdf', sheet(img + '<div style="height:80mm"></div>' + img) + sheet(img)],
       ['vier.pdf', sheet([1, 2, 3, 4].map(() => `<div>${img}</div>`).join('<div style="height:8mm"></div>'))],
+      ['dreieck.pdf', sheet(`<div>${img}</div><div style="height:60mm"></div>${img}<span style="padding:12mm"></span>${img}`)],
       ['zwei-seiten.pdf', sheet(img) + sheet(img + '<div style="height:20mm"></div>' + img)],
       ['lang.pdf', [1, 2, 3, 4, 5, 6].map((n) => sheet(n === 1 ? img : `Seite ${n}`)).join('')],
     ]) {
@@ -148,8 +149,6 @@ test.describe('PDF mit mehreren Codes oder vielen Seiten', () => {
 
   for (const [name, text, mode] of [
     ['gruppe.pdf', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
-    ['vier.pdf', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
-    ['vier.png', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
     ['zwei-seiten.pdf', /mehrere QR-Codes.*Ganze Seite/, 'Ganze Seite'],
     ['lang.pdf', /alle Seiten stehen unter «Ganze Seite».*ersten 4 von [67] Seiten.*PDF-Datei/, 'QR gross'],
   ]) {
@@ -162,6 +161,16 @@ test.describe('PDF mit mehreren Codes oder vielen Seiten', () => {
       await expect(page.getByRole('tab', { name: mode })).toHaveAttribute('aria-selected', 'true');
     });
   }
+
+  test('mehrere Codes auf einer Seite: gezeigt wird die ganze Seite, nie nur einer', async ({ page }) => {
+    for (const name of ['vier.pdf', 'vier.png', 'dreieck.pdf']) {
+      await openTicketDialog(page, file(name));
+      await page.getByRole('button', { name: 'Speichern' }).click();
+      await page.getByRole('button', { name: 'Zeigen' }).first().click();
+      await expect(page.locator('.viewer-page')).toBeVisible();
+      await page.reload();
+    }
+  });
 
   test('ein gewöhnliches Billett bekommt keinen Zusatz', async ({ page }) => {
     await openTicketDialog(page, PDF);

@@ -582,7 +582,7 @@ $('#t-file').addEventListener('change', async (e) => {
   const job = ++pendingJob;
   pending = null;
   preview.hidden = true;
-  if (!file) { setStatus(''); return; }
+  if (!file) { setStatus(''); saveBtn.disabled = false; return; }
   saveBtn.disabled = true;
   try {
     if (!$('#t-title').value.trim()) $('#t-title').value = TicketRender.titleFromFile(file.name);

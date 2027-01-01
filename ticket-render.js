@@ -73,7 +73,8 @@
     while (!found.several) {
       const r = await locateQr(c, !!found.qr);
       if (!r) return;
-      if (found.qr) { found.several = true; return; }
+      found.several = !!found.qr || r.inBand;
+      if (found.qr) return;
       found.qr = crop(c, r);
       found.rect = r;
       const ctx = c.getContext('2d');
@@ -83,18 +84,20 @@
   }
 
   /* Find a QR code on a canvas: the whole page on a smaller copy first (fast),
-   * then in full size, then in overlapping bands down to a fifth of the page,
-   * because jsQR often sees none at all when a page carries several. `again` (after the first hit) skips the
-   * slow full-size pass. Returns the crop rectangle in full-canvas pixels. */
+   * then in full size, then in overlapping bands, because jsQR often sees
+   * none at all when a page carries several. `again` (after the first hit) skips the
+   * slow full-size pass. Returns the crop rectangle in full-canvas pixels and
+   * whether only a band showed it: then something else on the page is in the way,
+   * most likely another code. */
   async function locateQr(src, again) {
     let jsQR;
     try { jsQR = await loadJsqr(); } catch (_) { return null; }
     const f = Math.min(1, 1000 / src.width);
-    const tries = [[f, 0, 1], [1, 0, 1], [f, 0, 0.5], [f, 0.25, 0.5], [f, 0.5, 0.5],
-      ...Array.from({ length: 11 }, (_, n) => [f, n * 0.08, 0.2])];
+    const small = f === 1 ? src : scaled(src, Math.round(src.width * f));
+    const tries = [[f, 0, 1], [1, 0, 1], [f, 0, 0.5], [f, 0.25, 0.5], [f, 0.5, 0.5]];
     if (again || f === 1) tries.splice(1, 1);
     for (const [scale, top, part] of tries) {
-      const c = scale === 1 ? src : scaled(src, Math.round(src.width * scale));
+      const c = scale === 1 ? src : small;
       const y = Math.round(c.height * top), h = Math.floor(c.height * part);
       const data = c.getContext('2d', { willReadFrequently: true }).getImageData(0, y, c.width, h);
       const hit = jsQR(data.data, c.width, h, { inversionAttempts: 'attemptBoth' });
@@ -109,7 +112,7 @@
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, half = side / 2 + m;
       x0 = Math.max(0, Math.floor(cx - half)); y0 = Math.max(0, Math.floor(cy - half));
       x1 = Math.min(src.width, Math.ceil(cx + half)); y1 = Math.min(src.height, Math.ceil(cy + half));
-      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, inBand: part < 1 };
     }
     return null;
   }
@@ -176,7 +179,7 @@
 
   /* What the large code alone does not show ('' for an ordinary ticket). */
   function unseen({ pages, pageCount, qr, several }) {
-    const codes = several ? 'Das Billett enthält mehrere QR-Codes, alle stehen unter «Ganze Seite». '
+    const codes = several ? 'Das Billett enthält wohl mehrere QR-Codes, alle stehen unter «Ganze Seite». '
       : qr && pages && pages.length > 1 ? 'Gross gezeigt wird ein QR-Code, alle Seiten stehen unter «Ganze Seite». ' : '';
     const rest = pages && pageCount > pages.length ? `Gezeigt werden die ersten ${pages.length} von ${pageCount} Seiten, der Rest steht nur in der PDF-Datei. ` : '';
     return codes + rest;
