@@ -22,16 +22,44 @@ import java.io.InputStream
 class TicketStore(filesDir: File) {
 
     private val dir = File(filesDir, "tickets").apply { mkdirs() }
-    private val index = File(dir, "index.json")
+    private val index = IndexFile(File(dir, "index.json"))
 
     /** add/delete read, change and rewrite index.json; never two at once. */
     private val lock = Mutex()
 
     suspend fun all(): List<Ticket> = withContext(Dispatchers.IO) { read() }
 
-    private fun read(): List<Ticket> {
-        if (!index.exists()) return emptyList()
-        val arr = try { JSONArray(index.readText()) } catch (_: Exception) { return emptyList() }
+    private fun read(): List<Ticket> =
+        if (index.isNew) emptyList() else index.read(::parse, ::withImages) ?: fromImages()
+
+    /**
+     * The index is lost: every ticket image still there becomes a ticket again.
+     * An empty list would hide them, and the next [add] would make that final.
+     */
+    private fun fromImages(): List<Ticket> =
+        dir.listFiles { f -> f.name.endsWith(IMAGE_SUFFIX) }.orEmpty().map { f ->
+            val id = f.name.removeSuffix(IMAGE_SUFFIX)
+            Ticket(
+                id = id,
+                title = "Wiederhergestelltes Ticket",
+                fromDate = "",
+                toDate = "",
+                note = "",
+                imagePath = f.absolutePath,
+                created = id.removePrefix(ID_PREFIX).toLongOrNull() ?: f.lastModified(),
+            )
+        }.sortedByDescending { it.created }
+
+    /** The list from the backup, one change behind: with the ticket added since, without the deleted one. */
+    private fun withImages(known: List<Ticket>): List<Ticket> {
+        val images = fromImages()
+        val ids = known.map { it.id }.toSet()
+        return (known.filter { t -> images.any { it.id == t.id } } + images.filter { it.id !in ids })
+            .sortedByDescending { it.created }
+    }
+
+    private fun parse(text: String): List<Ticket> {
+        val arr = JSONArray(text)
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             Ticket(
@@ -57,8 +85,9 @@ class TicketStore(filesDir: File) {
         note: String,
         image: InputStream,
     ): Ticket = withContext(Dispatchers.IO) { lock.withLock {
-        val id = "t-" + System.currentTimeMillis()
-        val imageFile = File(dir, "$id.img")
+        val known = read() // before the image is there: a lost list is rebuilt from the images
+        val id = ID_PREFIX + System.currentTimeMillis()
+        val imageFile = File(dir, id + IMAGE_SUFFIX)
         try {
             imageFile.outputStream().use { output -> image.copyTo(output) }
         } catch (e: Exception) {
@@ -76,7 +105,7 @@ class TicketStore(filesDir: File) {
             created = System.currentTimeMillis(),
         )
         try {
-            write(read().toMutableList().apply { add(0, ticket) })
+            write(listOf(ticket) + known)
         } catch (e: Exception) {
             imageFile.delete()
             throw e
@@ -86,8 +115,9 @@ class TicketStore(filesDir: File) {
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) { lock.withLock {
         val current = read()
+        write(current.filterNot { it.id == id }) // first: a failure must not leave a ticket without image
         current.firstOrNull { it.id == id }?.let { runCatching { File(it.imagePath).delete() } }
-        write(current.filterNot { it.id == id })
+        Unit
     } }
 
     private fun write(tickets: List<Ticket>) {
@@ -103,6 +133,11 @@ class TicketStore(filesDir: File) {
                 put("created", t.created)
             })
         }
-        index.writeText(arr.toString())
+        index.write(arr.toString())
+    }
+
+    private companion object {
+        const val ID_PREFIX = "t-"
+        const val IMAGE_SUFFIX = ".img"
     }
 }

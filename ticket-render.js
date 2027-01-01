@@ -65,22 +65,46 @@
     return c;
   }
 
-  /* Find a QR code on a canvas. Detection runs on a smaller copy first (fast),
-   * then on the full canvas. Returns the crop rectangle in full-canvas pixels. */
-  async function locateQr(src) {
+  /* Adds the codes on a canvas to `found`: { qr: crop of one of them, several }.
+   * jsQR reports one code at a time, so a found one is covered and the search
+   * goes on, but only until there are two: which and how many it sees of a
+   * group ticket is chance, so neither a number nor an order is claimed. */
+  async function addCodes(c, found) {
+    while (!found.several) {
+      const r = await locateQr(c, !!found.qr);
+      if (!r) return;
+      found.several = !!found.qr || r.inBand;
+      if (found.qr) return;
+      found.qr = crop(c, r);
+      found.rect = r;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+    }
+  }
+
+  /* Find a QR code on a canvas: the whole page on a smaller copy first (fast),
+   * then in full size, then in overlapping bands, because jsQR often sees
+   * none at all when a page carries several. `again` (after the first hit) skips the
+   * slow full-size pass. Returns the crop rectangle in full-canvas pixels and
+   * whether only a band showed it: then something else on the page is in the way,
+   * most likely another code. */
+  async function locateQr(src, again) {
     let jsQR;
     try { jsQR = await loadJsqr(); } catch (_) { return null; }
-    const tries = [];
-    if (src.width > 1000) tries.push(1000 / src.width);
-    tries.push(1);
-    for (const f of tries) {
-      const c = f === 1 ? src : scaled(src, Math.round(src.width * f));
-      const data = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
-      const hit = jsQR(data.data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+    const f = Math.min(1, 1000 / src.width);
+    const small = f === 1 ? src : scaled(src, Math.round(src.width * f));
+    const tries = [[f, 0, 1], [1, 0, 1], [f, 0, 0.5], [f, 0.25, 0.5], [f, 0.5, 0.5]];
+    if (again || f === 1) tries.splice(1, 1);
+    for (const [scale, top, part] of tries) {
+      const c = scale === 1 ? src : small;
+      const y = Math.round(c.height * top), h = Math.floor(c.height * part);
+      const data = c.getContext('2d', { willReadFrequently: true }).getImageData(0, y, c.width, h);
+      const hit = jsQR(data.data, c.width, h, { inversionAttempts: 'attemptBoth' });
       if (!hit) continue;
       const loc = hit.location;
       const pts = [loc.topLeftCorner, loc.topRightCorner, loc.bottomLeftCorner, loc.bottomRightCorner];
-      const xs = pts.map((p) => p.x / f), ys = pts.map((p) => p.y / f);
+      const xs = pts.map((p) => p.x / scale), ys = pts.map((p) => (p.y + y) / scale);
       let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const side = Math.max(x1 - x0, y1 - y0);
       const m = side * QR_MARGIN;
@@ -88,7 +112,7 @@
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, half = side / 2 + m;
       x0 = Math.max(0, Math.floor(cx - half)); y0 = Math.max(0, Math.floor(cy - half));
       x1 = Math.min(src.width, Math.ceil(cx + half)); y1 = Math.min(src.height, Math.ceil(cy + half));
-      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, inBand: part < 1 };
     }
     return null;
   }
@@ -112,7 +136,7 @@
     try {
       const pageCount = doc.numPages;
       const pages = [];
-      let qr = null;
+      const found = { qr: null, several: false };
       for (let i = 1; i <= Math.min(pageCount, MAX_PAGES); i++) {
         if (onProgress) onProgress(`Seite ${i} von ${pageCount}`);
         const page = await doc.getPage(i);
@@ -125,18 +149,47 @@
         ctx.fillRect(0, 0, c.width, c.height);
         await page.render({ canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise;
         pages.push(scaled(c, PAGE_WIDTH).toDataURL('image/png'));
-        if (!qr) {
-          if (onProgress) onProgress('QR-Code suchen');
-          const r = await locateQr(c);
-          if (r) qr = crop(c, r);
-        }
+        if (onProgress) onProgress('QR-Code suchen');
+        await addCodes(c, found);
         page.cleanup();
         c.width = c.height = 0; // free memory early (iOS canvas limits)
       }
-      return { pages, qr, pageCount };
+      return { pages, qr: found.qr, several: found.several, pageCount };
     } finally {
       doc.destroy();
     }
+  }
+
+  function readFile(file, as) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error || new Error('Datei nicht lesbar'));
+      if (as === 'buffer') r.readAsArrayBuffer(file); else r.readAsDataURL(file);
+    });
+  }
+
+  function isPdf(file) {
+    return file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  }
+
+  function titleFromFile(name) {
+    return (name || '').replace(/\.(pdf|png|jpe?g|heic|webp|gif)$/i, '').replace(/[_]+/g, ' ').trim();
+  }
+
+  /* What the large code alone does not show ('' for an ordinary ticket). */
+  function unseen({ pages, pageCount, qr, several }) {
+    const codes = several ? 'Das Billett enthält wohl mehrere QR-Codes, alle stehen unter «Ganze Seite». '
+      : qr && pages && pages.length > 1 ? 'Gross gezeigt wird ein QR-Code, alle Seiten stehen unter «Ganze Seite». ' : '';
+    const rest = pages && pageCount > pages.length ? `Gezeigt werden die ersten ${pages.length} von ${pageCount} Seiten, der Rest steht nur in der PDF-Datei. ` : '';
+    return codes + rest;
+  }
+
+  function pdfStatus(out) {
+    const n = out.pages.length;
+    const read = `PDF gelesen (${n} ${n === 1 ? 'Seite' : 'Seiten'})`;
+    const code = out.qr ? ', QR-Code gefunden.' : '. Kein QR-Code erkannt: beim Vorzeigen wird die ganze Seite gezeigt.';
+    return `${read}${code} ${unseen(out)}`.trim();
   }
 
   function loadImage(dataUrl) {
@@ -153,11 +206,15 @@
     const f = Math.min(1, Math.sqrt(MAX_PIXELS / (img.naturalWidth * img.naturalHeight)));
     const c = canvas(img.naturalWidth * f, img.naturalHeight * f);
     c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, c.width, c.height);
-    const r = await locateQr(c);
+    const found = { qr: null, several: false };
+    await addCodes(c, found);
+    const { qr, rect, several } = found;
     // A picture that is (almost) only the code needs no separate crop.
-    const useful = r && (r.w * r.h) < 0.6 * c.width * c.height;
-    return { qr: useful ? crop(c, r) : null };
+    const useful = qr && (rect.w * rect.h) < 0.6 * c.width * c.height;
+    return { qr: useful ? qr : null, several };
   }
 
-  window.TicketRender = { fromPdf, fromImage, loadPdfjs, loadJsqr };
+  window.TicketRender = {
+    readFile, isPdf, titleFromFile, fromPdf, fromImage, unseen, pdfStatus, loadPdfjs, loadJsqr,
+  };
 })();

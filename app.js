@@ -37,7 +37,9 @@ const fmtDur = (dur) => {
 
 const API_TIMEOUT = 15000; // ms; then the last stored result is shown instead
 
-async function api(path, params) {
+// `list` is the field that must be in the answer: an error can come with HTTP 200,
+// and without the check it would pass for an empty timetable.
+async function api(path, params, list) {
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
@@ -47,7 +49,9 @@ async function api(path, params) {
   try {
     const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl && ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    const data = await res.json();
+    if (!data || !Array.isArray(data[list])) throw new Error('Antwort ohne Fahrplandaten');
+    return data;
   } catch (err) {
     if (err && err.name === 'AbortError') throw new Error('Zeitüberschreitung');
     throw err;
@@ -137,14 +141,15 @@ function attachAutocomplete(input, datalist) {
     timer = setTimeout(async () => {
       lastQuery = q;
       try {
-        const data = await api('/locations', { query: q, type: 'station' });
+        const data = await api('/locations', { query: q, type: 'station' }, 'stations');
+        if (q !== lastQuery) return; // a newer query is on its way or already answered
         datalist.replaceChildren(
-          ...(data.stations || [])
+          ...data.stations
             .filter((s) => s.name)
             .slice(0, 7)
             .map((s) => el('option', { value: s.name }))
         );
-      } catch (_) { /* offline / rate limited — silently skip suggestions */ }
+      } catch (_) { if (q === lastQuery) lastQuery = ''; /* offline / rate limited: no suggestions, typing again retries */ }
     }, 250);
   });
 }
@@ -181,8 +186,8 @@ connForm.addEventListener('submit', async (e) => {
     if (last && Date.now() - last.at < SAME_REQUEST_MS && JSON.stringify(last.params) === JSON.stringify(params)) {
       data = last.data;
     } else {
-      data = await api('/connections', params);
-      lastPut('conn', key, params, { connections: data.connections || [] });
+      data = await api('/connections', params, 'connections');
+      lastPut('conn', key, params, { connections: data.connections });
     }
     if (job !== connJob) return;
     renderConnections(data.connections || [], { from, to, key });
@@ -255,14 +260,16 @@ const showBoardFavs = () => renderFavs('board', boardFavs, (f) => {
  * has no field for cancellations, so none are shown. */
 const cleanPlat = (p) => String(p || '').replace(/!$/, '').trim();
 function platInfo(stop) {
-  if (!stop) return { text: '', changed: false };
+  if (!stop) return { text: '', short: '', changed: false };
   const planned = cleanPlat(stop.platform);
   const prog = cleanPlat(stop.prognosis && stop.prognosis.platform);
   const changed = (!!prog && prog !== planned) || /!$/.test(String(stop.platform || ''));
   const now = prog || planned;
-  if (!now) return { text: '', changed: false };
+  if (!now) return { text: '', short: '', changed: false };
+  const instead = planned && prog && prog !== planned;
   return {
-    text: `Gleis ${now}` + (changed && planned && prog && prog !== planned ? ` (statt ${planned})` : '') + (changed ? ' · Gleisänderung' : ''),
+    text: `Gleis ${now}` + (instead ? ` (statt ${planned})` : '') + (changed ? ' · Gleisänderung' : ''),
+    short: `Gl. ${now}` + (instead ? ` statt ${planned}` : changed ? ' neu' : ''),
     changed,
   };
 }
@@ -369,6 +376,7 @@ function renderConnections(conns, route) {
     if (walkOnly) legs.push(el('span', { className: 'leg', textContent: 'Fussweg' }));
 
     const depDelay = c.from.delay ? ` +${c.from.delay}` : '';
+    const arrDelay = realTime(c.to, 'arrival').delay;
     const depPlat = platInfo(c.from);
     const details = el('div', { className: 'conn-detail', hidden: true });
     const toggle = el('button', { type: 'button', className: 'conn-toggle', textContent: 'Details' });
@@ -388,6 +396,7 @@ function renderConnections(conns, route) {
           document.createTextNode(`${fmtTime(c.from.departure)}`),
           el('span', { className: 'delay', textContent: depDelay }),
           document.createTextNode(` → ${fmtTime(c.to.arrival)}`),
+          el('span', { className: 'delay', textContent: arrDelay ? ` +${arrDelay}` : '' }),
         ]),
         el('div', { className: 'conn-dur' }, [
           el('div', { textContent: fmtDur(c.duration) }),
@@ -426,8 +435,8 @@ boardForm.addEventListener('submit', async (e) => {
     if (last && Date.now() - last.at < SAME_REQUEST_MS) {
       data = last.data;
     } else {
-      data = await api('/stationboard', params);
-      lastPut('board', key, params, { station: data.station, stationboard: data.stationboard || [] });
+      data = await api('/stationboard', params, 'stationboard');
+      lastPut('board', key, params, { station: data.station, stationboard: data.stationboard });
     }
     if (job !== boardJob) return;
     renderBoard(data, station);
@@ -466,12 +475,13 @@ function renderBoard(data, query) {
   ]));
   for (const s of list) {
     const stop = s.stop || {};
+    const plat = platInfo(stop);
     const delay = stop.delay ? el('span', { className: 'delay', textContent: ` +${stop.delay}` }) : '';
     const row = el('div', { className: 'board-row' }, [
       el('span', { className: 'board-time' }, [document.createTextNode(fmtTime(stop.departure)), delay]),
       el('span', { className: 'board-line', textContent: `${s.category || ''}${s.number || ''}`.trim() || s.name || '' }),
       el('span', { className: 'board-dest', textContent: s.to || '' }),
-      el('span', { className: 'board-plat', textContent: stop.platform ? `Gl. ${stop.platform}` : '' }),
+      el('span', { className: 'board-plat plat' + (plat.changed ? ' changed' : ''), textContent: plat.short }),
     ]);
     boardResults.append(row);
   }
@@ -542,7 +552,7 @@ const statusEl = $('#t-status');
 const saveBtn = $('#t-save');
 
 /* What the selected file turned into; filled by the change handler. */
-let pending = null;   // { kind, image?, pdf?, fileName, pages?, qr?, pageCount? }
+let pending = null;   // { kind, image?, pdf?, fileName, pages?, qr?, several?, pageCount? }
 let pendingJob = 0;   // guards against a slow import finishing after a newer one
 
 function newId() {
@@ -552,23 +562,6 @@ function newId() {
 function setStatus(text) {
   statusEl.textContent = text || '';
   statusEl.hidden = !text;
-}
-
-function readFile(file, as) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error || new Error('Datei nicht lesbar'));
-    if (as === 'buffer') r.readAsArrayBuffer(file); else r.readAsDataURL(file);
-  });
-}
-
-function isPdf(file) {
-  return file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
-}
-
-function titleFromFile(name) {
-  return (name || '').replace(/\.(pdf|png|jpe?g|heic|webp|gif)$/i, '').replace(/[_]+/g, ' ').trim();
 }
 
 $('#add-ticket').addEventListener('click', () => {
@@ -589,31 +582,27 @@ $('#t-file').addEventListener('change', async (e) => {
   const job = ++pendingJob;
   pending = null;
   preview.hidden = true;
-  if (!file) { setStatus(''); return; }
-  if (!$('#t-title').value.trim()) $('#t-title').value = titleFromFile(file.name);
+  if (!file) { setStatus(''); saveBtn.disabled = false; return; }
   saveBtn.disabled = true;
   try {
-    if (isPdf(file)) {
+    if (!$('#t-title').value.trim()) $('#t-title').value = TicketRender.titleFromFile(file.name);
+    if (TicketRender.isPdf(file)) {
       setStatus('PDF wird gelesen …');
-      const pdf = await readFile(file, 'buffer');
+      const pdf = await TicketRender.readFile(file, 'buffer');
       const out = await TicketRender.fromPdf(pdf, (s) => job === pendingJob && setStatus(`PDF wird gelesen … ${s}`));
       if (job !== pendingJob) return;
       if (!out.pages.length) throw new Error('PDF ohne Seiten');
       pending = { kind: 'pdf', pdf, fileName: file.name, ...out };
       preview.src = out.qr || out.pages[0];
-      const n = out.pages.length;
-      const pagesText = `${n} ${n === 1 ? 'Seite' : 'Seiten'}` + (out.pageCount > n ? ` von ${out.pageCount}` : '');
-      setStatus(out.qr
-        ? `PDF gelesen (${pagesText}), QR-Code gefunden.`
-        : `PDF gelesen (${pagesText}). Kein QR-Code erkannt: beim Vorzeigen wird die ganze Seite gezeigt.`);
+      setStatus(TicketRender.pdfStatus(out));
     } else {
       setStatus('Bild wird gelesen …');
-      const image = await readFile(file, 'dataurl');
+      const image = await TicketRender.readFile(file, 'dataurl');
       const out = await TicketRender.fromImage(image).catch(() => ({ qr: null }));
       if (job !== pendingJob) return;
-      pending = { kind: 'image', image, fileName: file.name, qr: out.qr };
+      pending = { kind: 'image', image, fileName: file.name, ...out };
       preview.src = image;
-      setStatus(out.qr ? 'Bild gelesen, QR-Code gefunden.' : 'Bild gelesen.');
+      setStatus(`Bild gelesen${out.qr ? ', QR-Code gefunden' : ''}. ${TicketRender.unseen(out)}`.trim());
     }
     preview.hidden = false;
   } catch (err) {
@@ -626,9 +615,9 @@ $('#t-file').addEventListener('change', async (e) => {
 });
 
 ticketForm.addEventListener('submit', async (e) => {
-  // method="dialog" closes the dialog; persist first.
+  // method="dialog" would close the dialog; it stays open until the ticket is stored.
+  e.preventDefault();
   if (!pending) {
-    e.preventDefault();
     alert('Bitte das Billett als PDF oder Bild hinzufügen.');
     return;
   }
@@ -641,12 +630,15 @@ ticketForm.addEventListener('submit', async (e) => {
     created: new Date().toISOString(),
     ...pending,
   };
-  pending = null;
+  saveBtn.disabled = true; // no second copy from a double tap
+  const job = pendingJob;
   try {
     await dbPut(ticket);
-  } catch (err) {
-    alert(`Ticket konnte nicht gespeichert werden (${(err && err.message) || err}). Ist der Speicher des Geräts voll?`);
+    if (job === pendingJob) dialog.close(); // not one opened meanwhile
+  } catch (_) {
+    alert('Das Ticket ist noch nicht gespeichert. Ist der Speicher des Geräts voll? Bitte Platz schaffen und nochmals speichern.');
   }
+  if (job === pendingJob) saveBtn.disabled = false;
   renderTickets();
 });
 
@@ -666,7 +658,12 @@ function thumbOf(t) {
 }
 
 async function renderTickets() {
-  const items = (await dbAll()).sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  const stored = await dbAll().catch(() => null);
+  if (!stored) {
+    ticketList.replaceChildren(el('p', { className: 'msg', textContent: 'Die Tickets lassen sich gerade nicht lesen. Bitte die App neu starten.' }));
+    return;
+  }
+  const items = stored.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
   ticketList.innerHTML = '';
   if (!items.length) {
     ticketList.append(el('p', { className: 'msg', textContent: 'Noch keine Tickets gespeichert.' }));
@@ -734,7 +731,7 @@ function openViewer(t) {
   $('#viewer-meta').textContent = [dates, t.note].filter(Boolean).join(' · ');
   viewerModes.hidden = !t.qr;
   const hint = $('#viewer-hint');
-  hint.replaceChildren();
+  hint.replaceChildren(TicketRender.unseen ? TicketRender.unseen(t) : ''); // missing in an older cached file
   // A home-screen app on iOS opens target=_blank links outside the app, where
   // the blob URL does not exist; there «Ganze Seite» covers the same need.
   const standalone = navigator.standalone === true ||
@@ -742,13 +739,12 @@ function openViewer(t) {
   if (t.kind === 'pdf' && !standalone) {
     if (pdfUrl) URL.revokeObjectURL(pdfUrl);
     pdfUrl = URL.createObjectURL(new Blob([t.pdf], { type: 'application/pdf' }));
-    hint.append(
-      document.createTextNode('Bildschirm hell stellen. Ausweis bereithalten. '),
+    hint.append('Bildschirm hell stellen. Ausweis bereithalten. ',
       el('a', { href: pdfUrl, target: '_blank', rel: 'noopener', textContent: 'Original-PDF öffnen' }));
   } else {
-    hint.textContent = 'Bildschirm hell stellen. Ausweis bereithalten.';
+    hint.append('Bildschirm hell stellen. Ausweis bereithalten.');
   }
-  setViewerMode(t.qr ? 'qr' : 'page');
+  setViewerMode(t.qr && !t.several ? 'qr' : 'page');
   viewer.hidden = false;
   viewer.scrollTop = 0;
   // Try to keep the screen awake so the code stays visible for scanning.
